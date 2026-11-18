@@ -1,9 +1,10 @@
+import { useClerk } from '@clerk/expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { CheckInReply, LocationProblem, membershipProgress } from '@/components/checkin/check-in-reply';
+import { CheckInReply, LocationProblem, membershipProgress, ProblemPanel, type NextStepHandlers } from '@/components/checkin/check-in-reply';
 import { CheckInSuccess } from '@/components/checkin/check-in-success';
 import { ChosenMeeting, MeetingPicker, NoOpenMeetings } from '@/components/checkin/meeting-picker';
 import { Eyebrow, Muted, Panel } from '@/components/checkin/panel';
@@ -11,12 +12,13 @@ import { Questions } from '@/components/checkin/questions';
 import { FormError, PasswordField } from '@/components/form';
 import { Screen } from '@/components/screen';
 import { buildCheckInRequest, needsLocation, validateAnswers, type AnswerMap, type AnswerValue } from '@/lib/check-in-form';
+import { describeLoadFailure, describeSendFailure } from '@/lib/check-in-problems';
 import { haptic } from '@/lib/haptics';
 import { getCheckInLocation, type LocationFailure } from '@/lib/location';
 import { orgAccent } from '@/lib/org-display';
+import { useProfileStatus } from '@/lib/profile-status';
 import {
   callMemberCheckIn,
-  CheckInNetworkError,
   getOpenMeetings,
   getOrgBySlug,
   useSupabase,
@@ -29,12 +31,12 @@ import { colors, radii, space } from '@/theme';
 type OrgState =
   | { status: 'loading' }
   | { status: 'not-found' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
   | { status: 'ready'; org: Organization };
 
 type MeetingsState =
   | { status: 'loading' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
   | { status: 'ready'; meetings: OpenMeeting[] };
 
 type SubmitState =
@@ -42,10 +44,10 @@ type SubmitState =
   | { status: 'locating' }
   | { status: 'sending' }
   | { status: 'location-failed'; failure: LocationFailure }
-  | { status: 'network-error'; message: string }
-  | { status: 'answered'; result: MemberCheckInResult; at: Date };
-
-const errorMessage = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong.');
+  // callMemberCheckIn threw: no answer (offline, timed out) or an app bug.
+  | { status: 'send-failed'; error: unknown }
+  // `accuracy` of the fix sent, if any, to explain an outside_geofence reply.
+  | { status: 'answered'; result: MemberCheckInResult; accuracy: number | null; at: Date };
 
 /**
  * Where a valid scan lands: check-in for the scanned org. Loads the org and its
@@ -55,10 +57,14 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
  *
  * Follows the web check-in page's member path (app/[orgSlug]/checkin/page.tsx).
  * The server re-checks everything, so the checks here are for fast feedback.
+ * Every failure, from either side, is a ProblemPanel with its next step; the
+ * copy lives in lib/check-in-problems.ts.
  */
 export default function OrgCheckInScreen() {
   const { orgSlug } = useLocalSearchParams<{ orgSlug: string }>();
   const supabase = useSupabase();
+  const { signOut } = useClerk();
+  const { refresh: recheckProfile } = useProfileStatus();
   const [org, setOrg] = useState<OrgState>({ status: 'loading' });
   const [orgReloadKey, setOrgReloadKey] = useState(0);
   const [meetings, setMeetings] = useState<MeetingsState>({ status: 'loading' });
@@ -82,7 +88,7 @@ export default function OrgCheckInScreen() {
         const found = await getOrgBySlug(supabase, orgSlug);
         next = found ? { status: 'ready', org: found } : { status: 'not-found' };
       } catch (error) {
-        next = { status: 'error', message: errorMessage(error) };
+        next = { status: 'error', error };
       }
       if (!cancelled) setOrg(next);
     })();
@@ -102,7 +108,7 @@ export default function OrgCheckInScreen() {
       try {
         next = { status: 'ready', meetings: await getOpenMeetings(supabase, orgId) };
       } catch (error) {
-        next = { status: 'error', message: errorMessage(error) };
+        next = { status: 'error', error };
       }
       if (!cancelled) setMeetings(next);
     })();
@@ -168,7 +174,7 @@ export default function OrgCheckInScreen() {
     setFormError(null);
 
     // Asked only here, for a geo-locked meeting, never just for opening the screen.
-    let location = null;
+    let location: { latitude: number; longitude: number; accuracy: number | null } | null = null;
     if (needsLocation(meeting)) {
       setSubmit({ status: 'locating' });
       const fix = await getCheckInLocation();
@@ -191,15 +197,22 @@ export default function OrgCheckInScreen() {
         if (reply.code === 'invalid_answers') setAnswerErrors(reply.answerErrors);
         if (reply.code === 'wrong_password') setPasswordError('That’s not the password for this meeting.');
       }
-      setSubmit({ status: 'answered', result, at: new Date() });
+      setSubmit({ status: 'answered', result, accuracy: location?.accuracy ?? null, at: new Date() });
     } catch (error) {
       haptic.error();
-      setSubmit({
-        status: 'network-error',
-        message: error instanceof CheckInNetworkError ? error.message : 'Something went wrong.',
-      });
+      setSubmit({ status: 'send-failed', error });
     }
   }, [supabase, orgSlug, meeting, answers, password]);
+
+  // The next steps a check-in failure can offer. Signing out and re-checking
+  // the profile both move the root navigator (app/_layout.tsx) to the right
+  // screen: sign-in, or onboarding when the attendees row really is missing.
+  const nextSteps: NextStepHandlers = {
+    retry: sendCheckIn,
+    'refresh-meetings': reloadMeetings,
+    'sign-in': () => void signOut(),
+    'finish-profile': recheckProfile,
+  };
 
   const scanAgain = <Button label="Scan another code" variant="secondary" onPress={() => router.back()} />;
 
@@ -218,14 +231,13 @@ export default function OrgCheckInScreen() {
     return (
       <Screen>
         <View style={styles.body}>
-          <Panel tone="bad" title={org.status === 'not-found' ? 'We couldn’t find this club' : 'Couldn’t load this club'}>
-            <Muted>
-              {org.status === 'not-found'
-                ? `No club uses the code “${orgSlug}”. Check you scanned the right QR code.`
-                : org.message}
-            </Muted>
-            {org.status === 'error' ? <Button label="Try again" onPress={retryOrg} /> : null}
-          </Panel>
+          {org.status === 'not-found' ? (
+            <Panel tone="bad" title="We couldn’t find this club">
+              <Muted>No club uses the code “{orgSlug}”. Check you scanned the right QR code.</Muted>
+            </Panel>
+          ) : (
+            <ProblemPanel problem={describeLoadFailure('club', org.error)} on={{ retry: retryOrg }} />
+          )}
           {scanAgain}
         </View>
       </Screen>
@@ -276,10 +288,7 @@ export default function OrgCheckInScreen() {
           </Panel>
 
           {meetings.status === 'error' ? (
-            <Panel tone="bad" title="Couldn’t load meetings">
-              <Muted>{meetings.message}</Muted>
-              <Button label="Try again" onPress={reloadMeetings} />
-            </Panel>
+            <ProblemPanel problem={describeLoadFailure('meetings', meetings.error)} on={{ retry: reloadMeetings }} />
           ) : null}
 
           {meetings.status === 'ready' && openMeetings.length === 0 ? (
@@ -349,14 +358,20 @@ export default function OrgCheckInScreen() {
             <LocationProblem failure={submit.failure} onRetry={sendCheckIn} />
           ) : null}
 
-          {submit.status === 'network-error' ? (
-            <Panel tone="bad" title="Couldn’t reach the server">
-              <Muted>{submit.message}. Check your connection and try again.</Muted>
-            </Panel>
+          {submit.status === 'send-failed' ? (
+            <ProblemPanel problem={describeSendFailure(submit.error)} on={nextSteps} />
           ) : null}
 
           {submit.status === 'answered' && meeting ? (
-            <CheckInReply result={submit.result} meetingTitle={meeting.title} onRefreshMeetings={reloadMeetings} />
+            <CheckInReply
+              result={submit.result}
+              context={{
+                meetingTitle: meeting.title,
+                questionIds: meeting.form_schema.map((question) => question.id),
+                accuracy: submit.accuracy,
+              }}
+              on={nextSteps}
+            />
           ) : null}
 
           {scanAgain}

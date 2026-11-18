@@ -1,38 +1,53 @@
+import type { ReactNode } from 'react';
 import { Linking } from 'react-native';
 
 import { Button } from '@/components/button';
+import {
+  describeHttpFailure,
+  describeLocationFailure,
+  describeReplyFailure,
+  type NextStep,
+  type Problem,
+  type ReplyContext,
+} from '@/lib/check-in-problems';
 import type { LocationFailure } from '@/lib/location';
 import type { MemberCheckInResult } from '@/lib/supabase';
 
-import { Muted, Panel, type Tone } from './panel';
+import { Muted, Panel } from './panel';
 
-/** Title and tone for each reply. Branches on the contract's stable `code`, never on `error` wording. */
-export function describeReply({ reply }: MemberCheckInResult): { title: string; tone: Tone } {
-  if (!reply) return { title: 'Check-in service unavailable', tone: 'bad' };
-  if (reply.ok) {
-    return reply.alreadyCheckedIn
-      ? { title: 'You’re already checked in', tone: 'good' }
-      : { title: 'Checked in', tone: 'good' };
-  }
-  switch (reply.code) {
-    case 'unauthenticated':
-      return { title: 'Please sign in again', tone: 'bad' };
-    case 'no_profile':
-      return { title: 'Finish your profile first', tone: 'bad' };
-    case 'wrong_password':
-      return { title: 'Wrong meeting password', tone: 'bad' };
-    case 'outside_geofence':
-      return { title: 'You’re not at the meeting', tone: 'bad' };
-    case 'no_active_meeting':
-    case 'meeting_closed':
-      return { title: 'No meeting is open right now', tone: 'warn' };
-    case 'org_not_found':
-      return { title: 'We couldn’t find this club', tone: 'bad' };
-    case 'invalid_answers':
-      return { title: 'Check your answers', tone: 'bad' };
-    default:
-      return { title: 'Check-in failed', tone: 'bad' };
-  }
+const NEXT_STEP_LABELS: Record<NextStep, string> = {
+  retry: 'Try again',
+  'refresh-meetings': 'Refresh meetings',
+  'sign-in': 'Sign in again',
+  'finish-profile': 'Finish your profile',
+  'open-settings': 'Open Settings',
+};
+
+export type NextStepHandlers = Partial<Record<NextStep, () => void>>;
+
+/**
+ * Any failure on the check-in screen: what happened, then the one button that
+ * helps, when the screen gave a handler for it. The "Dev:" line is only
+ * shown in development builds.
+ */
+export function ProblemPanel({
+  problem,
+  on,
+  children,
+}: {
+  problem: Problem;
+  on: NextStepHandlers;
+  children?: ReactNode;
+}) {
+  const action = problem.next ? on[problem.next] : undefined;
+  return (
+    <Panel tone={problem.tone} title={problem.title}>
+      <Muted>{problem.body}</Muted>
+      {problem.next && action ? <Button label={NEXT_STEP_LABELS[problem.next]} onPress={action} /> : null}
+      {children}
+      {__DEV__ && problem.devDetail ? <Muted>Dev: {problem.devDetail}</Muted> : null}
+    </Panel>
+  );
 }
 
 /**
@@ -47,72 +62,38 @@ export function membershipProgress(result: MemberCheckInResult): { attended: num
 }
 
 /**
- * What the server said. Failures show its `error` text (safe to show, per the
- * contract) and, for a rejected request, each field's problem. Answer errors
- * are shown on the questions themselves, not here.
+ * What the server said. A failure gets a plain-language problem built from its
+ * `code` (lib/check-in-problems.ts); answer and password errors are also shown
+ * on the form itself.
  */
 export function CheckInReply({
   result,
-  meetingTitle,
-  onRefreshMeetings,
+  context,
+  on,
 }: {
   result: MemberCheckInResult;
-  meetingTitle: string;
-  onRefreshMeetings: () => void;
+  context: ReplyContext;
+  on: NextStepHandlers;
 }) {
-  const { title, tone } = describeReply(result);
   const { reply } = result;
 
-  if (!reply) {
-    return (
-      <Panel tone={tone} title={title}>
-        <Muted>Server replied {result.status}. Try again in a moment.</Muted>
-        {result.status === 404 && __DEV__ ? (
-          <Muted>
-            The member-check-in function isn’t running. Start it with `npm run dev:functions` in the repo root.
-          </Muted>
-        ) : null}
-      </Panel>
-    );
-  }
+  if (!reply) return <ProblemPanel problem={describeHttpFailure(result.status)} on={on} />;
+  if (!reply.ok) return <ProblemPanel problem={describeReplyFailure(reply, context)} on={on} />;
 
-  if (reply.ok) {
-    const membership = reply.alreadyCheckedIn ? null : membershipProgress(result);
-    return (
-      <Panel tone={tone} title={title}>
-        <Muted>
-          {reply.alreadyCheckedIn
-            ? `Your check-in to ${meetingTitle} was already recorded.`
-            : `You’re checked in to ${meetingTitle}.`}
-        </Muted>
-        {membership ? (
-          <Muted>
-            {membership.attended >= membership.threshold
-              ? `That’s ${membership.attended} meetings. You’re an active member.`
-              : `${membership.attended} of ${membership.threshold} meetings toward membership.`}
-          </Muted>
-        ) : null}
-      </Panel>
-    );
-  }
-
+  const membership = reply.alreadyCheckedIn ? null : membershipProgress(result);
   return (
-    <Panel tone={tone} title={title}>
-      <Muted>{reply.error}</Muted>
-      {reply.code === 'outside_geofence' && reply.geo.kind === 'too_far' ? (
+    <Panel tone="good" title={reply.alreadyCheckedIn ? 'You’re already checked in' : 'Checked in'}>
+      <Muted>
+        {reply.alreadyCheckedIn
+          ? `Your check-in to ${context.meetingTitle} was already recorded.`
+          : `You’re checked in to ${context.meetingTitle}.`}
+      </Muted>
+      {membership ? (
         <Muted>
-          Check-in works within {reply.geo.radius} m of the meeting. Move closer and try again.
+          {membership.attended >= membership.threshold
+            ? `That’s ${membership.attended} meetings. You’re an active member.`
+            : `${membership.attended} of ${membership.threshold} meetings toward membership.`}
         </Muted>
-      ) : null}
-      {reply.code === 'invalid_request'
-        ? Object.entries(reply.fieldErrors).map(([field, message]) => (
-            <Muted key={field}>
-              {field}: {message}
-            </Muted>
-          ))
-        : null}
-      {reply.code === 'no_active_meeting' || reply.code === 'meeting_closed' ? (
-        <Button label="Refresh meetings" variant="secondary" onPress={onRefreshMeetings} />
       ) : null}
     </Panel>
   );
@@ -120,31 +101,11 @@ export function CheckInReply({
 
 /** No location to send. Denied is fixed in Settings once the OS stops asking; the rest by retrying. */
 export function LocationProblem({ failure, onRetry }: { failure: LocationFailure; onRetry: () => void }) {
-  if (failure.kind === 'denied') {
-    return (
-      <Panel tone="bad" title="Location access is off">
-        <Muted>This meeting checks that you’re in the room, so check-in needs your location.</Muted>
-        {failure.canAskAgain ? (
-          <Button label="Try again" onPress={onRetry} />
-        ) : (
-          <>
-            <Muted>Turn on location for ACM Check-In in Settings, then come back and try again.</Muted>
-            <Button label="Open Settings" onPress={() => Linking.openSettings()} />
-            <Button label="Try again" variant="secondary" onPress={onRetry} />
-          </>
-        )}
-      </Panel>
-    );
-  }
-
+  const problem = describeLocationFailure(failure);
   return (
-    <Panel tone="bad" title={failure.kind === 'timeout' ? 'Couldn’t find your location in time' : 'Couldn’t get your location'}>
-      <Muted>
-        {failure.kind === 'timeout'
-          ? 'Your phone took too long to get a location fix. Step near a window or outside and try again.'
-          : failure.message}
-      </Muted>
-      <Button label="Try again" onPress={onRetry} />
-    </Panel>
+    <ProblemPanel problem={problem} on={{ retry: onRetry, 'open-settings': () => Linking.openSettings() }}>
+      {/* Back from Settings, they still need a way to send. */}
+      {problem.next === 'open-settings' ? <Button label="Try again" variant="secondary" onPress={onRetry} /> : null}
+    </ProblemPanel>
   );
 }

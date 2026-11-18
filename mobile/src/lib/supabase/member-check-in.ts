@@ -1,9 +1,16 @@
-import { FunctionsHttpError } from "@supabase/supabase-js";
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 
 import type { MemberCheckInRequest, MemberCheckInResponse } from "../member-check-in";
 import type { MobileSupabase } from "./client";
 
 export const MEMBER_CHECK_IN_FUNCTION = "member-check-in";
+
+/**
+ * How long to wait for member-check-in before giving up. Generous, since
+ * campus wifi crawls when a room checks in at once; without a limit a stalled
+ * request leaves the button spinning forever.
+ */
+export const CHECK_IN_TIMEOUT_MS = 20_000;
 
 /**
  * What came back from member-check-in. `reply` is the function's own
@@ -16,11 +23,22 @@ export type MemberCheckInResult = {
   reply: MemberCheckInResponse | null;
 };
 
-/** The request never reached the function (offline, server down, DNS). */
+/**
+ * The request got no answer: offline, server down, DNS, or no reply within
+ * CHECK_IN_TIMEOUT_MS (`timedOut`). A timed-out check-in may still have been
+ * recorded; trying again is safe, since a repeat comes back alreadyCheckedIn.
+ */
 export class CheckInNetworkError extends Error {
+  readonly timedOut: boolean;
+
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : "Network request failed");
+    // supabase-js wraps the fetch failure; the reason is the one inside.
+    const inner = cause instanceof FunctionsFetchError ? cause.context : cause;
+    super(inner instanceof Error ? inner.message : "Network request failed");
     this.name = "CheckInNetworkError";
+    // Read structurally: React Native's abort rejection isn't always an Error.
+    const name = (inner as { name?: unknown } | null)?.name;
+    this.timedOut = name === "AbortError" || name === "TimeoutError";
   }
 }
 
@@ -36,8 +54,8 @@ function isContractReply(body: unknown): body is MemberCheckInResponse {
  * Calls member-check-in through the shared client, which attaches the user's
  * Clerk token. The contract and its status codes are in
  * supabase/functions/member-check-in/contract.ts (ADTCIA-38). Error replies
- * (401, 400, 501, …) come back as a result the screen can show; only a
- * request that never got an answer throws.
+ * (401, 400, 501, …) and gateway/relay failures come back as a result the
+ * screen can show; only a request that never got an answer throws.
  */
 export async function callMemberCheckIn(
   supabase: MobileSupabase,
@@ -45,14 +63,16 @@ export async function callMemberCheckIn(
 ): Promise<MemberCheckInResult> {
   const { data, error, response } = await supabase.client.functions.invoke(
     MEMBER_CHECK_IN_FUNCTION,
-    { body: request },
+    { body: request, timeout: CHECK_IN_TIMEOUT_MS },
   );
 
   if (!error) {
     return { status: response?.status ?? 200, reply: isContractReply(data) ? data : null };
   }
 
-  if (error instanceof FunctionsHttpError) {
+  // A relay error is the platform failing to reach the function: answered,
+  // just not by member-check-in, so it has no contract reply.
+  if (error instanceof FunctionsHttpError || error instanceof FunctionsRelayError) {
     const res = error.context as Response;
     const body = await res.json().catch(() => null);
     return { status: res.status, reply: isContractReply(body) ? body : null };
