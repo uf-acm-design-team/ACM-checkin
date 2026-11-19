@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Linking } from 'react-native';
 
 import OrgCheckInScreen from '@/app/checkin/[orgSlug]';
+import { takePendingCheckIn } from '@/lib/pending-check-in';
 import { colors } from '@/theme';
 
 const mockGetOrgBySlug = jest.fn();
@@ -543,6 +544,8 @@ describe('what went wrong', () => {
     await waitFor(() => expect(screen.getByText('Sign in again')).toBeTruthy());
     await fireEvent.press(screen.getByText('Sign in again'));
     expect(mockSignOut).toHaveBeenCalledTimes(1);
+    // Remembered so the app reopens this check-in after signing back in.
+    expect(takePendingCheckIn()).toBe('acm');
   });
 
   it('re-checks the profile so the app can open onboarding', async () => {
@@ -648,8 +651,8 @@ describe('what went wrong', () => {
       await renderScreen();
       await pressCheckIn();
 
-      await waitFor(() => expect(screen.getByText('Couldn’t reach the server')).toBeTruthy());
-      expect(screen.getByText('Your phone couldn’t connect. Check your Wi-Fi or data and try again.')).toBeTruthy();
+      await waitFor(() => expect(screen.getByText('You’re offline')).toBeTruthy());
+      expect(screen.getByText('Your phone couldn’t reach the server. Check your Wi-Fi or data and try again.')).toBeTruthy();
       await fireEvent.press(screen.getByText('Try again'));
       await waitFor(() => expect(screen.getByText('Checked in')).toBeTruthy());
     });

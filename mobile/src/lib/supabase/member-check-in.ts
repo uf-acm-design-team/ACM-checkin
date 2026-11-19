@@ -6,11 +6,12 @@ import type { MobileSupabase } from "./client";
 export const MEMBER_CHECK_IN_FUNCTION = "member-check-in";
 
 /**
- * How long to wait for member-check-in before giving up. Generous, since
- * campus wifi crawls when a room checks in at once; without a limit a stalled
- * request leaves the button spinning forever.
+ * How long to wait for member-check-in before giving up (AC-26: stop after a
+ * few seconds instead of spinning forever). A normal check-in answers in well
+ * under a second; this leaves room for a cold function start on slow campus
+ * wifi. A repeat after a timeout is safe: it comes back alreadyCheckedIn.
  */
-export const CHECK_IN_TIMEOUT_MS = 20_000;
+export const CHECK_IN_TIMEOUT_MS = 10_000;
 
 /**
  * What came back from member-check-in. `reply` is the function's own

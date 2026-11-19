@@ -112,7 +112,7 @@ describe('describeSendFailure', () => {
     const aborted = Object.assign(new Error('Aborted'), { name: 'AbortError' });
     expect(describeSendFailure(new CheckInNetworkError(aborted)).title).toBe('Check-in is taking too long');
     expect(describeSendFailure(new CheckInNetworkError(new TypeError('Network request failed'))).title).toBe(
-      'Couldn’t reach the server',
+      'You’re offline',
     );
   });
 

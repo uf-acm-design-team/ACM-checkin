@@ -48,7 +48,7 @@ export function describeReplyFailure(reply: MemberCheckInError, context: ReplyCo
       return {
         title: 'Please sign in again',
         tone: 'bad',
-        body: 'Your session has ended, so we couldn’t check you in. Sign in again, then scan the code.',
+        body: 'Your session has ended, so we couldn’t check you in. Sign in again and we’ll bring you back here.',
         next: 'sign-in',
         devDetail,
       };
@@ -222,9 +222,9 @@ export function describeSendFailure(error: unknown): Problem {
   }
   if (error instanceof CheckInNetworkError) {
     return {
-      title: 'Couldn’t reach the server',
+      title: 'You’re offline',
       tone: 'bad',
-      body: 'Your phone couldn’t connect. Check your Wi-Fi or data and try again.',
+      body: 'Your phone couldn’t reach the server. Check your Wi-Fi or data and try again.',
       next: 'retry',
       devDetail,
     };

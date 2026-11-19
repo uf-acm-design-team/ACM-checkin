@@ -16,6 +16,7 @@ import { describeLoadFailure, describeSendFailure } from '@/lib/check-in-problem
 import { haptic } from '@/lib/haptics';
 import { getCheckInLocation, type LocationFailure } from '@/lib/location';
 import { orgAccent } from '@/lib/org-display';
+import { rememberCheckIn } from '@/lib/pending-check-in';
 import { useProfileStatus } from '@/lib/profile-status';
 import {
   callMemberCheckIn,
@@ -207,10 +208,15 @@ export default function OrgCheckInScreen() {
   // The next steps a check-in failure can offer. Signing out and re-checking
   // the profile both move the root navigator (app/_layout.tsx) to the right
   // screen: sign-in, or onboarding when the attendees row really is missing.
+  // Signing in again remembers this org, so the app reopens this check-in
+  // afterwards instead of leaving the member on Home.
   const nextSteps: NextStepHandlers = {
     retry: sendCheckIn,
     'refresh-meetings': reloadMeetings,
-    'sign-in': () => void signOut(),
+    'sign-in': () => {
+      rememberCheckIn(orgSlug);
+      void signOut();
+    },
     'finish-profile': recheckProfile,
   };
 
