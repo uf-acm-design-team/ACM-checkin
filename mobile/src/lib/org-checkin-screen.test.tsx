@@ -521,7 +521,6 @@ describe('what went wrong', () => {
     ['invalid_answers', 422, { answerErrors: {} }, 'Check your answers', null],
     ['invalid_request', 400, { fieldErrors: { meetingId: 'Expected a meeting UUID.' } }, 'Check-in didn’t go through', 'Try again'],
     ['server_error', 500, {}, 'Something went wrong on our end', 'Try again'],
-    ['not_implemented', 501, {}, 'Check-in isn’t available yet', null],
     ['a_code_from_a_newer_server', 418, {}, 'Check-in didn’t go through', 'Try again'],
   ])('%s (%i) reads "%s"', async (code, status, extra, title, nextStep) => {
     g.__DEV__ = false;

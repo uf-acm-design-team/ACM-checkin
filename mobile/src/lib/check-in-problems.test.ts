@@ -27,7 +27,6 @@ const replies = [
   { code: 'meeting_closed' },
   { code: 'invalid_answers', answerErrors: { name: 'This question is required.' } },
   { code: 'server_error' },
-  { code: 'not_implemented' },
   { code: 'a_code_from_a_newer_server' },
 ].map((extra) => ({ ok: false, error: RAW, ...extra }) as MemberCheckInError);
 

@@ -1,4 +1,4 @@
-import type { MemberCheckInError, MemberCheckInErrorCode } from './member-check-in';
+import type { MemberCheckInError } from './member-check-in';
 import type { LocationFailure } from './location';
 import { CheckInNetworkError } from './supabase/member-check-in';
 
@@ -38,9 +38,7 @@ const TRY_AGAIN_LATER = 'Something unexpected went wrong. Try again in a moment.
  * as members and changes without notice.
  */
 export function describeReplyFailure(reply: MemberCheckInError, context: ReplyContext): Problem {
-  // not_implemented was the stub's code before #77 (the real check-in logic)
-  // and is gone from its contract; widened so this compiles either side of it.
-  const code: MemberCheckInErrorCode | 'not_implemented' = reply.code;
+  const code = reply.code;
   const devDetail = `${code}: ${reply.error}`;
 
   switch (code) {
@@ -165,13 +163,6 @@ export function describeReplyFailure(reply: MemberCheckInError, context: ReplyCo
         body: 'The check-in service hit a problem and couldn’t record your check-in. Try again in a moment.',
         next: 'retry',
         devDetail,
-      };
-    case 'not_implemented':
-      return {
-        title: 'Check-in isn’t available yet',
-        tone: 'warn',
-        body: 'Checking in from the app isn’t switched on yet. Use the check-in page on the web for now.',
-        devDetail: `${devDetail}. The app reached the stub member-check-in; #77 replaces it.`,
       };
     case 'method_not_allowed':
     default:
