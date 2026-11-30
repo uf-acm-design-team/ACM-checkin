@@ -1,5 +1,5 @@
 import { parseSchema, validateAnswers } from "../_shared/form-schema.ts";
-import { checkGeofence, geofenceErrorMessage } from "../../../lib/geo.ts";
+import { checkGeofence, geofenceErrorMessage } from "../_shared/geo.ts";
 import { isWithinMeetingWindow } from "../_shared/meeting-time.ts";
 import { membershipThreshold } from "../_shared/membership.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
