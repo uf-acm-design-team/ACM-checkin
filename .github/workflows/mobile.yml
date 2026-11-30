@@ -8,7 +8,7 @@ name: Mobile CI
 #   (form-schema.ts) and open-meeting window (meeting-time.ts), mobile imports
 #   shared rules from it (semesters in mobile/src/lib/terms.ts), and its tests
 #   compare the copies against these
-# - supabase/functions/member-check-in/contract.ts (+ the _shared/ and lib/
+# - supabase/functions/member-check-in/contract.ts (+ the _shared/
 #   types it uses): the check-in screen is typed against it
 on:
   pull_request:
@@ -16,7 +16,6 @@ on:
       - "mobile/**"
       - "app/globals.css"
       - "lib/checkin-link.ts"
-      - "lib/geo.ts"
       - "supabase/functions/member-check-in/contract.ts"
       - "supabase/functions/_shared/**"
       - ".github/workflows/mobile.yml"
@@ -26,7 +25,6 @@ on:
       - "mobile/**"
       - "app/globals.css"
       - "lib/checkin-link.ts"
-      - "lib/geo.ts"
       - "supabase/functions/member-check-in/contract.ts"
       - "supabase/functions/_shared/**"
       - ".github/workflows/mobile.yml"
