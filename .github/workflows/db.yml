@@ -1,0 +1,76 @@
+name: DB CI
+
+# Replay every migration from scratch on any PR that can change the database,
+# so a broken or hand-made schema change can't merge. See docs/MIGRATIONS.md.
+# - check-migrations.mjs: filenames are well-formed and no two share a version
+# - db reset: every migration + seed.sql applies cleanly on an empty database
+# - db lint: plpgsql_check over the resulting schema
+# - test db: the pgTAP files in supabase/tests/
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/seed.sql"
+      - "supabase/config.toml"
+      - "supabase/tests/**"
+      - "scripts/check-migrations.mjs"
+      - ".github/workflows/db.yml"
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/seed.sql"
+      - "supabase/config.toml"
+      - "supabase/tests/**"
+      - "scripts/check-migrations.mjs"
+      - ".github/workflows/db.yml"
+
+concurrency:
+  group: db-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migrations:
+    name: Migrations, lint, pgTAP
+    runs-on: ubuntu-latest
+    env:
+      # Migrations, lint and pgTAP never verify a Clerk token, so CI turns the
+      # Clerk integration off. With it on, the CLI asks Clerk to confirm the
+      # instance during start/reset, which would make CI depend on Clerk being
+      # up and on a real domain. SUPABASE_<section>_<key> overrides config.toml.
+      SUPABASE_AUTH_THIRD_PARTY_CLERK_ENABLED: "false"
+      # config.toml still reads env(CLERK_AUTH_DOMAIN) and won't parse without
+      # it. Any well-formed hostname works while the integration is off.
+      CLERK_AUTH_DOMAIN: example.clerk.accounts.dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Fast, no Docker: catches duplicate or malformed migration versions.
+      - name: Migration filenames
+        run: node scripts/check-migrations.mjs
+
+      # Same CLI version as the root package.json, so CI matches local.
+      # This can be upgraded in the future as CLI version upgrades.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.69.0
+
+      # Skip the services migrations don't need. Keep storage-api (the
+      # org-logos bucket migration), realtime (the attendance publication),
+      # gotrue, postgrest and kong.
+      # This keeps the CI as fast as possible.
+      - name: Start Supabase
+        run: supabase start -x studio,imgproxy,mailpit,postgres-meta,edge-runtime,logflare,vector,supavisor
+
+      - name: Reset (all migrations + seed)
+        run: supabase db reset
+
+      - name: Lint
+        run: supabase db lint --level warning --fail-on error
+
+      - name: pgTAP tests
+        run: supabase test db

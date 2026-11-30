@@ -144,7 +144,10 @@ npm run gen:types           # regenerate database.types.ts from the local DB
 Migrations only. Never edit schema in the cloud dashboard. Test each one with
 `npx supabase db reset`. Lead developers run `supabase db push` after merge.
 After a schema change, regenerate the mobile types (`npm run gen:types` in
-`mobile/`).
+`mobile/`). Never edit or rename a migration that has already merged; write a
+new one. DB CI (`.github/workflows/db.yml`) replays every migration, lints,
+and runs the pgTAP tests on PRs that touch `supabase/`. Full workflow:
+[docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 
 ### Web vs mobile are separate projects
 
