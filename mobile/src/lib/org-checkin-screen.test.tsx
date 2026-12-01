@@ -563,7 +563,7 @@ describe('what went wrong', () => {
     await waitFor(() => expect(screen.getByText('Something went wrong on our end')).toBeTruthy());
 
     await fireEvent.press(screen.getByText('Try again'));
-    await waitFor(() => expect(screen.getByText('Checked in')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
     expect(mockCallMemberCheckIn).toHaveBeenCalledTimes(2);
   });
 
@@ -653,7 +653,7 @@ describe('what went wrong', () => {
       await waitFor(() => expect(screen.getByText('You’re offline')).toBeTruthy());
       expect(screen.getByText('Your phone couldn’t reach the server. Check your Wi-Fi or data and try again.')).toBeTruthy();
       await fireEvent.press(screen.getByText('Try again'));
-      await waitFor(() => expect(screen.getByText('Checked in')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
     });
 
     it('says the check-in timed out', async () => {
@@ -726,7 +726,7 @@ describe('what went wrong', () => {
       expect(mockCallMemberCheckIn).not.toHaveBeenCalled();
 
       await fireEvent.press(screen.getByText('Try again'));
-      await waitFor(() => expect(screen.getByText('Checked in')).toBeTruthy());
+      await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
     });
 
     it('says when the phone cannot get a fix', async () => {
