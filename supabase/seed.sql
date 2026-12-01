@@ -4,9 +4,9 @@
 BEGIN;
 
 -- 1) Organizations (with branding templates)
-INSERT INTO public.organizations (slug, name, branding)
+INSERT INTO public.organizations (slug, name, membership_threshold, branding)
 VALUES
-  ('aed', 'AED', '{
+  ('aed', 'AED', 3, '{
     "colors": {
       "primary": "#b65d5f",
       "background": "#1f1919",
@@ -16,7 +16,7 @@ VALUES
     },
     "particleColor": "#b65d5f"
   }'::jsonb),
-  ('acm', 'ACM', '{
+  ('acm', 'ACM', 3, '{
     "colors": {
       "primary": "#FA4616",
       "background": "#0021A5",
@@ -27,7 +27,7 @@ VALUES
     "particleColor": "#ffffff",
     "logo": { "crest": "/acm-logo.png", "wordmark": "/acm-logo.png" }
   }'::jsonb),
-  ('colorstack', 'ColorStack', '{
+  ('colorstack', 'ColorStack', 3, '{
     "colors": {
       "primary": "#6D28D9",
       "background": "#1E1B2E",
@@ -40,6 +40,7 @@ VALUES
   }'::jsonb)
 ON CONFLICT (slug) DO UPDATE
   SET name = EXCLUDED.name,
+      membership_threshold = EXCLUDED.membership_threshold,
       branding = EXCLUDED.branding;
 
 -- 2) Meetings (one active now + one past per org)
