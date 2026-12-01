@@ -7,6 +7,7 @@ const org = (id: string, slug: string, name: string | null): Organization => ({
   slug,
   name,
   branding: null,
+  membership_threshold: 3,
   created_at: '2026-01-01T00:00:00Z',
 });
 

@@ -21,25 +21,25 @@ describe('orgAccent', () => {
 
 describe('membershipProgress', () => {
   it('counts down to the threshold', () => {
-    expect(membershipProgress('acm', 1, 'pending')).toEqual({ threshold: 3, attended: 1, remaining: 2, isMember: false });
+    expect(membershipProgress(3, 1, 'pending')).toEqual({ threshold: 3, attended: 1, remaining: 2, isMember: false });
   });
 
   it('marks you a member once you reach it', () => {
-    expect(membershipProgress('ACM', 4, 'pending')).toMatchObject({ remaining: 0, isMember: true });
+    expect(membershipProgress(3, 4, 'pending')).toMatchObject({ remaining: 0, isMember: true });
   });
 
   it('treats an active member with only 1 check-in as a member', () => {
-    expect(membershipProgress('acm', 1, 'active')).toMatchObject({ threshold: 3, isMember: true });
+    expect(membershipProgress(3, 1, 'active')).toMatchObject({ threshold: 3, isMember: true });
   });
 
-  it('gives every org the same threshold, so a new org gets progress and badges too', () => {
-    expect(membershipProgress('colorstack', 2, 'pending')).toMatchObject({ threshold: 3, remaining: 1, isMember: false });
-    expect(membershipProgress('colorstack', 3, 'pending')).toMatchObject({ threshold: 3, isMember: true });
-    expect(membershipProgress('colorstack', 0, 'active')).toMatchObject({ threshold: 3, isMember: true });
+  it("uses the org's own threshold", () => {
+    expect(membershipProgress(5, 4, 'pending')).toMatchObject({ threshold: 5, remaining: 1, isMember: false });
+    expect(membershipProgress(1, 1, 'pending')).toMatchObject({ threshold: 1, isMember: true });
   });
 
-  it('has no threshold without a slug', () => {
-    expect(membershipProgress(null, 5, null)).toMatchObject({ threshold: null, isMember: false });
+  it('has no progress for an org without attendance-based membership', () => {
+    expect(membershipProgress(null, 5, 'pending')).toEqual({ threshold: null, attended: 5, remaining: 0, isMember: false });
+    expect(membershipProgress(null, 0, 'active')).toMatchObject({ threshold: null, isMember: true });
   });
 });
 

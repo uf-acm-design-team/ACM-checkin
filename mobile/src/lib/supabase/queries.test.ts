@@ -103,6 +103,7 @@ describe("buildHomeOrgs", () => {
       slug: name.toLowerCase(),
       name,
       branding: null,
+      membership_threshold: 3,
       created_at: "2026-10-01T00:00:00Z",
     },
   });

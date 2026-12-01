@@ -1,7 +1,6 @@
 import { parseSchema, validateAnswers } from "../_shared/form-schema.ts";
 import { checkGeofence, geofenceErrorMessage } from "../../../lib/geo.ts";
 import { isWithinMeetingWindow } from "../_shared/meeting-time.ts";
-import { membershipThreshold } from "../_shared/membership.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { MemberCheckInResponse, MemberCheckInSuccess } from "./contract.ts";
 import type { ParsedCheckIn } from "./validate.ts";
@@ -26,7 +25,7 @@ export async function performCheckIn(
   // Rule 2: the org must exist.
   const { data: org, error: orgError } = await supabase
     .from("organizations")
-    .select("id, slug")
+    .select("id, slug, membership_threshold")
     .eq("slug", input.orgSlug)
     .maybeSingle();
   if (orgError) {
@@ -169,16 +168,15 @@ export async function performCheckIn(
 
 // Rule 12: resolveAndUpdateMembershipStatus(). Best effort, like web: the
 // check-in has already landed, so a failure here is logged, not returned.
-// Skipped for orgs with no threshold, which web never calls it for either.
-// Maybe in the future we should consider making membershipThresholds a column on the 
-// organization table instead of hardcoded in our codebase.
+// Skipped for orgs with no threshold (organizations.membership_threshold is
+// NULL), which web never calls it for either.
 async function updateMembershipStatus(
   supabase: SupabaseClient,
   clerkId: string,
   attendeeId: string,
-  org: { id: string; slug: string },
+  org: { id: string; membership_threshold: number | null },
 ): Promise<MemberCheckInSuccess["membership"]> {
-  const threshold = membershipThreshold(org.slug);
+  const threshold = org.membership_threshold;
   if (threshold === null) return undefined;
 
   const { count, error: countError } = await supabase

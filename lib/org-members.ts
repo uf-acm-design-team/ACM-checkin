@@ -57,7 +57,7 @@ export function buildOrgMemberRoster(
   attendees: AttendeeRow[],
   countsByAttendee: Record<string, number>,
   memberships: MembershipRow[],
-  orgSlug: string,
+  threshold: number | null, // organizations.membership_threshold
 ): OrgMember[] {
   const membershipByUserId = new Map(memberships.map((m) => [m.user_id, m]));
   const seenUserIds = new Set<string>();
@@ -76,7 +76,7 @@ export function buildOrgMemberRoster(
       role,
       membership?.status ?? null,
       attendanceCount,
-      orgSlug,
+      threshold,
     );
 
     rows.push({
@@ -100,7 +100,7 @@ export function buildOrgMemberRoster(
   // rather than silently dropping a real role-holder from the roster.
   for (const m of memberships) {
     if (seenUserIds.has(m.user_id)) continue;
-    const { isMember } = resolveMembership(m.role, m.status, 0, orgSlug);
+    const { isMember } = resolveMembership(m.role, m.status, 0, threshold);
     rows.push({
       attendee_id: `orphan:${m.user_id}`,
       user_id: m.user_id,
@@ -140,7 +140,7 @@ function compareMembers(a: OrgMember, b: OrgMember): number {
 export async function fetchOrgMembers(
   supabase: SupabaseClient,
   orgId: string,
-  orgSlug: string,
+  threshold: number | null,
 ): Promise<OrgMember[]> {
   const [{ data: attendanceRows, error: attErr }, { data: memberships, error: memErr }] =
     await Promise.all([
@@ -187,6 +187,6 @@ export async function fetchOrgMembers(
     [...attendeesById.values()],
     countsByAttendee,
     membershipRows,
-    orgSlug,
+    threshold,
   );
 }

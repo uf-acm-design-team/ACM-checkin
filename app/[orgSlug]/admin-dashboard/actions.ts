@@ -11,6 +11,7 @@ import {
   validateSchema,
 } from "@/lib/form-schema";
 import { validateMeetingDraft } from "@/lib/meeting-validation";
+import { parseMembershipThreshold } from "@/lib/membership";
 
 // Meeting writes for the admin dashboard. RLS (meetings_officer_*) decides who
 // may write; the Clerk token also lets the audit triggers record the officer.
@@ -185,4 +186,38 @@ export async function deleteMeeting(
 
   revalidateOrgStats(org.slug);
   return { ok: true };
+}
+
+// Membership threshold (organizations.membership_threshold). The RPC checks the
+// caller is an owner/co-owner (or global admin), re-checks the range, and
+// writes the audit log entry; a plain UPDATE would skip the audit log.
+export async function updateMembershipThreshold(
+  orgSlug: string,
+  raw: unknown,
+): Promise<MeetingActionResult<{ threshold: number | null }>> {
+  const { userId } = await auth();
+  if (!userId) return { ok: false, error: NOT_SIGNED_IN };
+
+  const parsed = parseMembershipThreshold(raw);
+  if (!parsed.ok) return parsed;
+
+  const supabase = createClerkSupabaseClient();
+  const org = await resolveOrg(supabase, orgSlug);
+  if (!org) return { ok: false, error: ORG_NOT_FOUND };
+
+  const { data, error } = await supabase.rpc("set_org_membership_threshold", {
+    p_org_id: org.id,
+    p_threshold: parsed.value,
+  });
+  if (error) {
+    if (error.code === "42501") {
+      return { ok: false, error: "Only club owners can change the membership threshold." };
+    }
+    return { ok: false, error: error.message };
+  }
+
+  // Progress shows on the org home page and the stats page, so we need to revalidate both paths.
+  revalidatePath(`/${org.slug}`);
+  revalidateOrgStats(org.slug);
+  return { ok: true, threshold: (data as number | null) ?? null };
 }

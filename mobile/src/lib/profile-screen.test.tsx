@@ -23,10 +23,6 @@ jest.mock('@/lib/supabase', () => ({
   getMyOrgMeetings: () => mockGetMyOrgMeetings(),
   getAllOrgs: () => mockGetAllOrgs(),
 }));
-jest.mock('@/lib/org-display', () => ({
-  ...jest.requireActual('@/lib/org-display'),
-  membershipThreshold: (slug: string) => (slug === 'wece' ? null : 3),
-}));
 jest.mock('@/components/semester-picker', () => {
   const { Pressable, Text } = jest.requireActual('react-native');
   return {
@@ -44,7 +40,8 @@ const membership = (slug: string, name: string): MyMembership => ({
   role: 'member',
   status: 'pending',
   created_at: '2026-08-01T00:00:00Z',
-  organization: { id: slug, slug, name, branding: null, created_at: '2026-08-01T00:00:00Z' },
+  // WECE has no attendance-based membership, so no badge.
+  organization: { id: slug, slug, name, branding: null, membership_threshold: slug === 'wece' ? null : 3, created_at: '2026-08-01T00:00:00Z' },
 });
 
 const emptyProfile: MyProfile = { attendee: null, memberships: [], checkIns: [] };

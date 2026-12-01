@@ -29,7 +29,7 @@ interface MeetingOption {
 
 interface MembersTabProps {
   orgId: string;
-  orgSlug: string;
+  membershipThreshold: number | null; // organizations.membership_threshold
   membershipRole: string | null;
   isGlobalAdmin: boolean;
   meetings: MeetingOption[];
@@ -46,7 +46,7 @@ const initials = (name: string) =>
 
 export default function MembersTab({
   orgId,
-  orgSlug,
+  membershipThreshold,
   membershipRole,
   isGlobalAdmin,
   meetings,
@@ -96,11 +96,11 @@ export default function MembersTab({
   const fetchMembers = useCallback(async () => {
     setMembersLoading(true);
     try {
-      setMembers(await fetchOrgMembers(supabase, orgId, orgSlug));
+      setMembers(await fetchOrgMembers(supabase, orgId, membershipThreshold));
     } finally {
       setMembersLoading(false);
     }
-  }, [orgId, orgSlug, supabase]);
+  }, [orgId, membershipThreshold, supabase]);
 
   useEffect(() => {
     fetchMembers();
