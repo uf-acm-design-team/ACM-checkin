@@ -62,7 +62,7 @@ export async function getMemberStats(orgSlug: string): Promise<MemberStats> {
 
   const { data: org } = await supabase
     .from("organizations")
-    .select("id, name, slug")
+    .select("id, name, slug, membership_threshold")
     .eq("slug", orgSlug)
     .single();
   if (!org) throw new Error("ORG_NOT_FOUND");
@@ -133,7 +133,7 @@ export async function getMemberStats(orgSlug: string): Promise<MemberStats> {
   const terms = allTerms.filter((t) => ayKeys.has(t.key) && t.total > 0);
 
   const { threshold, isMember, remaining } = resolveMembership(
-    role, status, attendedAllTime, org.slug,
+    role, status, attendedAllTime, org.membership_threshold,
   );
 
   return {
