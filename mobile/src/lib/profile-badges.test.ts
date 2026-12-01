@@ -3,21 +3,18 @@ import { getTerm } from '@/lib/terms';
 
 import { eventCount, orgActivity, semesterProfile } from './profile-badges';
 
-// Only ACM has a threshold in the app today; give IEEE and SHPE one too so ordering can be tested.
-jest.mock('@/lib/org-display', () => ({
-  membershipThreshold: (slug: string | null) => ({ acm: 3, ieee: 2, shpe: 2 })[slug ?? ''] ?? null,
-}));
-
-const membership = (id: string, slug: string, name: string): MyMembership => ({
+// The threshold comes from organizations.membership_threshold. WECE has none
+// (null), so it gets no badge; IEEE and SHPE use 2 so ordering can be tested.
+const membership = (id: string, slug: string, name: string, threshold: number | null): MyMembership => ({
   org_id: id,
   role: 'member',
   status: 'pending',
   created_at: '2026-08-01T00:00:00Z',
-  organization: { id, slug, name, branding: null, created_at: '2026-08-01T00:00:00Z' },
+  organization: { id, slug, name, branding: null, membership_threshold: threshold, created_at: '2026-08-01T00:00:00Z' },
 });
 
-const acm = membership('org-acm', 'acm', 'ACM');
-const wece = membership('org-wece', 'wece', 'WECE');
+const acm = membership('org-acm', 'acm', 'ACM', 3);
+const wece = membership('org-wece', 'wece', 'WECE', null);
 
 const fall = getTerm('2026-10-01T16:00:00Z');
 const spring = getTerm('2026-03-01T16:00:00Z');
@@ -54,8 +51,8 @@ describe('semesterProfile', () => {
   });
 
   it('puts earned badges first, then the rest by most check-ins', () => {
-    const ieee = membership('org-ieee', 'ieee', 'IEEE');
-    const shpe = membership('org-shpe', 'shpe', 'SHPE');
+    const ieee = membership('org-ieee', 'ieee', 'IEEE', 2);
+    const shpe = membership('org-shpe', 'shpe', 'SHPE', 2);
     const rows = [
       ...checkIns('org-acm', '2026-09-01T22:00:00Z', '2026-09-08T22:00:00Z'),
       ...checkIns('org-ieee', '2026-09-01T22:00:00Z'),
