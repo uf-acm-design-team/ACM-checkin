@@ -29,7 +29,7 @@ export class DataError extends Error {
   }
 }
 
-const orgColumns = "id, slug, name, branding, created_at";
+const orgColumns = "id, slug, name, branding, membership_threshold, created_at";
 
 const membershipsQuery = (client: TypedSupabaseClient, clerkId: string) =>
   client
