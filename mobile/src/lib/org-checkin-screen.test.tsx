@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { Linking } from 'react-native';
 
 import OrgCheckInScreen from '@/app/checkin/[orgSlug]';
+import { takePendingCheckIn } from '@/lib/pending-check-in';
 import { colors } from '@/theme';
 
 const mockGetOrgBySlug = jest.fn();
@@ -10,7 +11,8 @@ const mockCallMemberCheckIn = jest.fn();
 const mockSupabase = { client: {} };
 
 jest.mock('@/lib/supabase', () => {
-  class CheckInNetworkError extends Error {}
+  // The real class, so lib/check-in-problems.ts recognises it.
+  const { CheckInNetworkError } = jest.requireActual('@/lib/supabase/member-check-in');
   return {
     CheckInNetworkError,
     getOrgBySlug: (...args: unknown[]) => mockGetOrgBySlug(...args),
@@ -20,12 +22,24 @@ jest.mock('@/lib/supabase', () => {
   };
 });
 
+const mockServicesEnabled = jest.fn();
 const mockRequestLocation = jest.fn();
 const mockGetPosition = jest.fn();
 jest.mock('expo-location', () => ({
   Accuracy: { High: 4 },
+  hasServicesEnabledAsync: () => mockServicesEnabled(),
   requestForegroundPermissionsAsync: () => mockRequestLocation(),
   getCurrentPositionAsync: () => mockGetPosition(),
+}));
+
+const mockSignOut = jest.fn();
+jest.mock('@clerk/expo', () => ({
+  useClerk: () => ({ signOut: mockSignOut }),
+}));
+
+const mockRecheckProfile = jest.fn();
+jest.mock('@/lib/profile-status', () => ({
+  useProfileStatus: () => ({ status: 'complete', refresh: mockRecheckProfile, markComplete: jest.fn() }),
 }));
 
 const mockBack = jest.fn();
@@ -85,10 +99,13 @@ beforeEach(() => {
   mockGetOrgBySlug.mockReset().mockResolvedValue(acm);
   mockGetOpenMeetings.mockReset().mockResolvedValue([meeting()]);
   mockCallMemberCheckIn.mockReset().mockResolvedValue(checkedIn);
+  mockServicesEnabled.mockReset().mockResolvedValue(true);
   mockRequestLocation.mockReset();
   mockGetPosition.mockReset();
   mockBack.mockReset();
   mockDismissTo.mockReset();
+  mockSignOut.mockReset().mockResolvedValue(undefined);
+  mockRecheckProfile.mockReset();
 });
 
 /** Render, and wait until the org and its meetings have loaded. */
@@ -133,7 +150,9 @@ describe('loading the scanned org', () => {
     mockGetOrgBySlug.mockRejectedValueOnce(new Error('getOrgBySlug: fetch failed')).mockResolvedValueOnce(acm);
     await render(<OrgCheckInScreen />);
     await waitFor(() => expect(screen.getByText('Couldn’t load this club')).toBeTruthy());
-    expect(screen.getByText('getOrgBySlug: fetch failed')).toBeTruthy();
+    expect(screen.getByText('Check your connection and try again.')).toBeTruthy();
+    // The query's own message is a development-only detail.
+    expect(screen.getByText('Dev: getOrgBySlug: fetch failed')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Try again'));
     await waitFor(() => expect(screen.getByText('ACM')).toBeTruthy());
@@ -399,9 +418,8 @@ describe('location', () => {
     await renderScreen();
     await pressCheckIn();
 
-    await waitFor(() => expect(screen.getByText('You’re not at the meeting')).toBeTruthy());
-    expect(screen.getByText('You’re 340 m outside the check-in area.')).toBeTruthy();
-    expect(screen.getByText(/within 200 m of the meeting/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Move about 340 m closer')).toBeTruthy());
+    expect(screen.getByText(/works within 200 m of the meeting/)).toBeTruthy();
   });
 });
 
@@ -458,56 +476,269 @@ describe('the reply', () => {
     expect(screen.queryByText('Check in')).toBeNull();
     expect(screen.getByText('Back to Home')).toBeTruthy();
   });
+});
 
-  it('asks the user to sign in again when unauthenticated', async () => {
-    await checkInWith({ status: 401, reply: { ok: false, code: 'unauthenticated', error: 'You need to be signed in.' } });
-    await waitFor(() => expect(screen.getByText('Please sign in again')).toBeTruthy());
+/** Every failure, as the member sees it in a release build (no dev details). */
+describe('what went wrong', () => {
+  const g = globalThis as { __DEV__?: boolean };
+  const wasDev = g.__DEV__;
+  afterEach(() => {
+    g.__DEV__ = wasDev;
   });
 
-  // Several codes share a status (403 = no_profile, wrong_password, outside_geofence),
-  // so the screen must branch on `code`, not the number.
+  // The labels a failure's next step can carry. "Check in" and "Scan another
+  // code" are always on the screen, so they aren't counted.
+  const NEXT_STEPS = ['Try again', 'Refresh meetings', 'Sign in again', 'Finish your profile', 'Open Settings'];
+
+  function expectOnlyNextStep(label: string | null) {
+    for (const other of NEXT_STEPS) {
+      if (other === label) expect(screen.getByText(other)).toBeTruthy();
+      else expect(screen.queryByText(other)).toBeNull();
+    }
+  }
+
+  async function checkInWith(result: unknown) {
+    mockCallMemberCheckIn.mockResolvedValue(result);
+    await renderScreen();
+    await pressCheckIn();
+  }
+
+  const failure = (code: string, extra: object = {}) => ({ ok: false, code, error: 'RAW SERVER TEXT', ...extra });
+
+  // Several codes share a status (403 = no_profile, wrong_password,
+  // outside_geofence; 409 = no_active_meeting, meeting_closed), so the screen
+  // must branch on `code`, never the number or the `error` wording.
   it.each([
-    ['no_profile', 'Finish your profile first'],
-    ['wrong_password', 'Wrong meeting password'],
-  ])('tells apart 403 %s', async (code, title) => {
-    await checkInWith({ status: 403, reply: { ok: false, code, error: 'Not allowed.' } });
+    ['unauthenticated', 401, {}, 'Please sign in again', 'Sign in again'],
+    ['no_profile', 403, {}, 'Finish your profile first', 'Finish your profile'],
+    ['wrong_password', 403, {}, 'Wrong meeting password', null],
+    ['outside_geofence', 403, { geo: { kind: 'too_far', metresAway: 340, radius: 200 } }, 'Move about 340 m closer', 'Try again'],
+    ['outside_geofence', 403, { geo: { kind: 'location_required' } }, 'This meeting now checks your location', 'Refresh meetings'],
+    ['org_not_found', 404, {}, 'We couldn’t find this club', null],
+    ['method_not_allowed', 405, {}, 'Check-in didn’t go through', 'Try again'],
+    ['no_active_meeting', 409, {}, 'No meeting is open right now', 'Refresh meetings'],
+    ['meeting_closed', 409, {}, 'This meeting has closed', 'Refresh meetings'],
+    ['invalid_answers', 422, { answerErrors: {} }, 'Check your answers', null],
+    ['invalid_request', 400, { fieldErrors: { meetingId: 'Expected a meeting UUID.' } }, 'Check-in didn’t go through', 'Try again'],
+    ['server_error', 500, {}, 'Something went wrong on our end', 'Try again'],
+    ['a_code_from_a_newer_server', 418, {}, 'Check-in didn’t go through', 'Try again'],
+  ])('%s (%i) reads "%s"', async (code, status, extra, title, nextStep) => {
+    g.__DEV__ = false;
+    await checkInWith({ status, reply: failure(code, extra) });
+
     await waitFor(() => expect(screen.getByText(title)).toBeTruthy());
+    expectOnlyNextStep(nextStep);
+    expect(screen.queryByText(/RAW SERVER TEXT/)).toBeNull();
+    expect(screen.queryByText(/Expected a meeting UUID/)).toBeNull();
+    expect(screen.queryByText(/^Dev:/)).toBeNull();
   });
 
-  it('offers to refresh when the meeting closed in the meantime', async () => {
-    await checkInWith({ status: 409, reply: { ok: false, code: 'meeting_closed', error: 'That meeting is no longer open.' } });
-    await waitFor(() => expect(screen.getByText('No meeting is open right now')).toBeTruthy());
+  it('shows the code and server text as a development-only detail', async () => {
+    await checkInWith({ status: 500, reply: failure('server_error') });
+    await waitFor(() => expect(screen.getByText('Dev: server_error: RAW SERVER TEXT')).toBeTruthy());
+  });
+
+  it('sends the member to sign in again', async () => {
+    await checkInWith({ status: 401, reply: failure('unauthenticated') });
+    await waitFor(() => expect(screen.getByText('Sign in again')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Sign in again'));
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
+    // Remembered so the app reopens this check-in after signing back in.
+    expect(takePendingCheckIn()).toBe('acm');
+  });
+
+  it('re-checks the profile so the app can open onboarding', async () => {
+    await checkInWith({ status: 403, reply: failure('no_profile') });
+    await waitFor(() => expect(screen.getByText('Finish your profile')).toBeTruthy());
+    await fireEvent.press(screen.getByText('Finish your profile'));
+    expect(mockRecheckProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries again after a server error', async () => {
+    mockCallMemberCheckIn
+      .mockResolvedValueOnce({ status: 500, reply: failure('server_error') })
+      .mockResolvedValueOnce(checkedIn);
+    await renderScreen();
+    await pressCheckIn();
+    await waitFor(() => expect(screen.getByText('Something went wrong on our end')).toBeTruthy());
+
+    await fireEvent.press(screen.getByText('Try again'));
+    await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
+    expect(mockCallMemberCheckIn).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes meetings when the meeting closed in the meantime', async () => {
+    await checkInWith({ status: 409, reply: failure('meeting_closed') });
+    await waitFor(() => expect(screen.getByText('This meeting has closed')).toBeTruthy());
+    expect(
+      screen.getByText('Check-in for General Body Meeting closed before yours arrived. Refresh to see what’s open now.'),
+    ).toBeTruthy();
 
     mockGetOpenMeetings.mockResolvedValue([]);
     await fireEvent.press(screen.getByText('Refresh meetings'));
-    await waitFor(() => expect(mockGetOpenMeetings).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByText('No meeting is open right now')).toBeTruthy());
+    expect(mockGetOpenMeetings).toHaveBeenCalledTimes(2);
   });
 
-  it('lists each field the server rejected', async () => {
+  it('refreshes meetings when location checks were turned on after loading', async () => {
+    await checkInWith({ status: 403, reply: failure('outside_geofence', { geo: { kind: 'location_required' } }) });
+    await waitFor(() => expect(screen.getByText('Refresh meetings')).toBeTruthy());
+
+    mockGetOpenMeetings.mockResolvedValue([meeting(geoLocked)]);
+    await fireEvent.press(screen.getByText('Refresh meetings'));
+    await waitFor(() => expect(screen.getByText(/the app asks for your location/)).toBeTruthy());
+  });
+
+  it('says when the questions changed under the member', async () => {
     await checkInWith({
-      status: 400,
-      reply: {
-        ok: false,
-        code: 'invalid_request',
-        error: 'Invalid check-in request. See fieldErrors.',
-        fieldErrors: { meetingId: 'Expected a meeting UUID.' },
-      },
+      status: 422,
+      reply: failure('invalid_answers', { answerErrors: { 'new-question': 'This question is required.' } }),
     });
-    await waitFor(() => expect(screen.getByText('Check-in failed')).toBeTruthy());
-    expect(screen.getByText('meetingId: Expected a meeting UUID.')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('The questions have changed')).toBeTruthy());
+    expectOnlyNextStep('Refresh meetings');
   });
 
-  it('explains when the function itself is not running', async () => {
-    await checkInWith({ status: 404, reply: null });
-    await waitFor(() => expect(screen.getByText('Check-in service unavailable')).toBeTruthy());
-    expect(screen.getByText(/npm run dev:functions/)).toBeTruthy();
+  it('blames a vague location fix, not the distance, when the fix was poor', async () => {
+    mockGetOpenMeetings.mockResolvedValue([meeting(geoLocked)]);
+    mockRequestLocation.mockResolvedValue({ granted: true, canAskAgain: true });
+    mockGetPosition.mockResolvedValue({ coords: { latitude: 29.65, longitude: -82.35, accuracy: 900 } });
+    await checkInWith({
+      status: 403,
+      reply: failure('outside_geofence', { geo: { kind: 'too_far', metresAway: 700, radius: 200 } }),
+    });
+
+    await waitFor(() => expect(screen.getByText('We couldn’t pin down your location')).toBeTruthy());
+    expect(screen.getByText(/place you within about 900 m/)).toBeTruthy();
+    expectOnlyNextStep('Try again');
   });
 
-  it('shows a network error when the server is unreachable', async () => {
-    const { CheckInNetworkError } = jest.requireMock('@/lib/supabase');
-    mockCallMemberCheckIn.mockRejectedValue(new CheckInNetworkError('Network request failed'));
-    await renderScreen();
-    await pressCheckIn();
-    await waitFor(() => expect(screen.getByText('Couldn’t reach the server')).toBeTruthy());
+  describe('when member-check-in itself did not answer', () => {
+    it('explains when the function is not running, with a dev hint', async () => {
+      await checkInWith({ status: 404, reply: null });
+      await waitFor(() => expect(screen.getByText('Check-in service unavailable')).toBeTruthy());
+      expect(screen.getByText(/npm run dev:functions/)).toBeTruthy();
+      expectOnlyNextStep('Try again');
+    });
+
+    it('keeps the dev hint out of release builds', async () => {
+      g.__DEV__ = false;
+      await checkInWith({ status: 404, reply: null });
+      await waitFor(() => expect(screen.getByText('Check-in service unavailable')).toBeTruthy());
+      expect(screen.queryByText(/npm run dev:functions/)).toBeNull();
+    });
+
+    it.each([500, 502, 503, 504])('treats a bare %i as the service being unavailable', async (status) => {
+      await checkInWith({ status, reply: null });
+      await waitFor(() => expect(screen.getByText('Check-in service unavailable')).toBeTruthy());
+      expect(screen.getByText(`Dev: HTTP ${status} with no member-check-in reply.`)).toBeTruthy();
+    });
+
+    it('asks the member to wait when rate limited', async () => {
+      await checkInWith({ status: 429, reply: null });
+      await waitFor(() => expect(screen.getByText('Too many check-ins at once')).toBeTruthy());
+      expectOnlyNextStep('Try again');
+    });
+  });
+
+  describe('when the request got no answer', () => {
+    const { CheckInNetworkError } = jest.requireActual('@/lib/supabase/member-check-in');
+
+    it('says the phone is offline, and tries again', async () => {
+      mockCallMemberCheckIn
+        .mockRejectedValueOnce(new CheckInNetworkError(new TypeError('Network request failed')))
+        .mockResolvedValueOnce(checkedIn);
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('You’re offline')).toBeTruthy());
+      expect(screen.getByText('Your phone couldn’t reach the server. Check your Wi-Fi or data and try again.')).toBeTruthy();
+      await fireEvent.press(screen.getByText('Try again'));
+      await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
+    });
+
+    it('says the check-in timed out', async () => {
+      const aborted = Object.assign(new Error('Aborted'), { name: 'AbortError' });
+      mockCallMemberCheckIn.mockRejectedValue(new CheckInNetworkError(aborted));
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('Check-in is taking too long')).toBeTruthy());
+      expect(screen.getByText(/you’ll see you’re already checked in/)).toBeTruthy();
+      expectOnlyNextStep('Try again');
+    });
+
+    it('covers an unexpected error without showing it', async () => {
+      g.__DEV__ = false;
+      mockCallMemberCheckIn.mockRejectedValue(new Error('undefined is not a function'));
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('Something went wrong')).toBeTruthy());
+      expect(screen.queryByText(/undefined is not a function/)).toBeNull();
+      expectOnlyNextStep('Try again');
+    });
+  });
+
+  describe('loading', () => {
+    it('hides the query error behind a plain sentence in release builds', async () => {
+      g.__DEV__ = false;
+      mockGetOrgBySlug.mockRejectedValue(new Error('getOrgBySlug: JWSError JWSInvalidSignature'));
+      await render(<OrgCheckInScreen />);
+      await waitFor(() => expect(screen.getByText('Couldn’t load this club')).toBeTruthy());
+      expect(screen.getByText('Check your connection and try again.')).toBeTruthy();
+      expect(screen.queryByText(/JWSError/)).toBeNull();
+    });
+
+    it('does the same for the open meetings', async () => {
+      g.__DEV__ = false;
+      mockGetOpenMeetings.mockRejectedValue(new Error('getOpenMeetings: permission denied for table meetings'));
+      await renderScreen();
+      expect(screen.getByText('Couldn’t load meetings')).toBeTruthy();
+      expect(screen.queryByText(/permission denied/)).toBeNull();
+      expectOnlyNextStep('Try again');
+    });
+  });
+
+  describe('location', () => {
+    beforeEach(() => {
+      mockGetOpenMeetings.mockResolvedValue([meeting(geoLocked)]);
+    });
+
+    it('asks again while the OS still will', async () => {
+      mockRequestLocation.mockResolvedValue({ granted: false, canAskAgain: true });
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('Location access is off')).toBeTruthy());
+      expectOnlyNextStep('Try again');
+      expect(mockCallMemberCheckIn).not.toHaveBeenCalled();
+    });
+
+    it('points to Location Services when they are off', async () => {
+      mockServicesEnabled.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      mockRequestLocation.mockResolvedValue({ granted: true, canAskAgain: true });
+      mockGetPosition.mockResolvedValue({ coords: { latitude: 29.6437, longitude: -82.3548, accuracy: 10 } });
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('Location Services are off')).toBeTruthy());
+      expect(mockRequestLocation).not.toHaveBeenCalled();
+      expect(mockCallMemberCheckIn).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByText('Try again'));
+      await waitFor(() => expect(screen.getByText('You’re in')).toBeTruthy());
+    });
+
+    it('says when the phone cannot get a fix', async () => {
+      g.__DEV__ = false;
+      mockRequestLocation.mockResolvedValue({ granted: true, canAskAgain: true });
+      mockGetPosition.mockRejectedValue(new Error('kCLErrorDomain error 0'));
+      await renderScreen();
+      await pressCheckIn();
+
+      await waitFor(() => expect(screen.getByText('Couldn’t get your location')).toBeTruthy());
+      expect(screen.queryByText(/kCLErrorDomain/)).toBeNull();
+      expectOnlyNextStep('Try again');
+    });
   });
 });

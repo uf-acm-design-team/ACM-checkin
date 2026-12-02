@@ -8,6 +8,7 @@ import { useEffect } from 'react';
 import { PlaceholderScreen } from '@/components/screen';
 import { applySavedTheme } from '@/lib/theme-preference';
 import { env } from '@/lib/env';
+import { useResumePendingCheckIn } from '@/lib/pending-check-in';
 import { ProfileStatusProvider, useProfileStatus } from '@/lib/profile-status';
 
 SplashScreen.preventAutoHideAsync();
@@ -41,6 +42,7 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const { status } = useProfileStatus();
+  useResumePendingCheckIn(status);
 
   useEffect(() => {
     if (status !== 'loading') SplashScreen.hideAsync();

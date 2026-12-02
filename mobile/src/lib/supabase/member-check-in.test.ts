@@ -1,8 +1,9 @@
-import { FunctionsFetchError, FunctionsHttpError } from "@supabase/supabase-js";
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from "@supabase/supabase-js";
 
 import type { MobileSupabase } from "./client";
 import {
   callMemberCheckIn,
+  CHECK_IN_TIMEOUT_MS,
   CheckInNetworkError,
   MEMBER_CHECK_IN_FUNCTION,
 } from "./member-check-in";
@@ -29,12 +30,13 @@ const notImplemented = { ok: false, code: "not_implemented", error: "not impleme
 const unauthenticated = { ok: false, code: "unauthenticated", error: "You need to be signed in." };
 
 describe("callMemberCheckIn", () => {
-  it("calls member-check-in with the request body", async () => {
+  it("calls member-check-in with the request body and a timeout", async () => {
     const { supabase, invoke } = fakeSupabase({ data: { ok: true, meetingId: "m1", alreadyCheckedIn: false }, error: null });
     await callMemberCheckIn(supabase, { orgSlug: "acm", answers: {} });
 
     expect(invoke).toHaveBeenCalledWith(MEMBER_CHECK_IN_FUNCTION, {
       body: { orgSlug: "acm", answers: {} },
+      timeout: CHECK_IN_TIMEOUT_MS,
     });
   });
 
@@ -82,8 +84,21 @@ describe("callMemberCheckIn", () => {
       data: null,
       error: new FunctionsFetchError(new TypeError("Network request failed")),
     });
-    await expect(callMemberCheckIn(supabase, { orgSlug: "acm" })).rejects.toBeInstanceOf(
-      CheckInNetworkError,
-    );
+    const error = await callMemberCheckIn(supabase, { orgSlug: "acm" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CheckInNetworkError);
+    // The reason inside supabase-js's wrapper, not its generic message.
+    expect(error).toMatchObject({ message: "Network request failed", timedOut: false });
+  });
+
+  it("marks a request that hit the timeout", async () => {
+    const aborted = Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+    const { supabase } = fakeSupabase({ data: null, error: new FunctionsFetchError(aborted) });
+    await expect(callMemberCheckIn(supabase, { orgSlug: "acm" })).rejects.toMatchObject({ timedOut: true });
+  });
+
+  it("returns a relay error as an answer with no reply", async () => {
+    const relay = new FunctionsRelayError(new Response("relay error", { status: 502 }));
+    const { supabase } = fakeSupabase({ data: null, error: relay });
+    await expect(callMemberCheckIn(supabase, { orgSlug: "acm" })).resolves.toEqual({ status: 502, reply: null });
   });
 });

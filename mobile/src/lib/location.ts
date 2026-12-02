@@ -2,11 +2,13 @@ import * as Location from 'expo-location';
 
 /**
  * Why there's no location to send. Each gets its own screen, like web's
- * geolock.ts: "denied" is fixed in Settings, the others by trying again.
+ * geolock.ts: "denied" is fixed in Settings, "services-off" in the phone's
+ * Location Services switch, the others by trying again.
  */
 export type LocationFailure =
   | { kind: 'denied'; canAskAgain: boolean }
-  | { kind: 'unavailable'; message: string }
+  | { kind: 'services-off' }
+  | { kind: 'unavailable' }
   | { kind: 'timeout' };
 
 export type LocationResult =
@@ -27,6 +29,12 @@ export const LOCATION_TIMEOUT_MS = 15_000;
  */
 export async function getCheckInLocation(timeoutMs = LOCATION_TIMEOUT_MS): Promise<LocationResult> {
   try {
+    // Checked first: with the phone-wide switch off, iOS reports the app's
+    // permission as denied, which would send the member to the wrong setting.
+    // If the check itself fails, carry on and let the fix decide.
+    const servicesOn = await Location.hasServicesEnabledAsync().catch(() => true);
+    if (!servicesOn) return { ok: false, failure: { kind: 'services-off' } };
+
     const permission = await Location.requestForegroundPermissionsAsync();
     if (!permission.granted) {
       return { ok: false, failure: { kind: 'denied', canAskAgain: permission.canAskAgain } };
@@ -45,10 +53,7 @@ export async function getCheckInLocation(timeoutMs = LOCATION_TIMEOUT_MS): Promi
     const { latitude, longitude, accuracy } = position.coords;
     return { ok: true, location: { latitude, longitude, accuracy } };
   } catch {
-    // Thrown when Location Services are off, or no provider can get a fix.
-    return {
-      ok: false,
-      failure: { kind: 'unavailable', message: 'Couldn’t get a location fix. Make sure Location Services are on.' },
-    };
+    // Thrown when no provider can get a fix (or the switch went off mid-request).
+    return { ok: false, failure: { kind: 'unavailable' } };
   }
 }
