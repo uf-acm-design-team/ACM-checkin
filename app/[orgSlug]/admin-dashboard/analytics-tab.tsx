@@ -7,6 +7,15 @@ import { MembersVsGuestsChart } from "@/components/charts/members-vs-guests-char
 import { NewVsReturningChart } from "@/components/charts/new-vs-returning-chart";
 import { Button, Notice } from "@/components/ui/primitives";
 import {
+  buildAnalyticsCsv,
+  analyticsFilename,
+  downloadCsv,
+} from "@/lib/attendance-csv";
+import type {
+  AttendanceRecord,
+  RetentionRecord,
+} from "@/lib/analytics-data";
+import {
   parseAnalyticsRange,
   rangeToSearchParams,
   type AnalyticsChartProps,
@@ -92,11 +101,10 @@ function RangeSelector({
             type="button"
             aria-pressed={selected === p.key}
             onClick={() => selectPreset(p.key)}
-            className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-[13px] font-bold transition-all sm:flex-none sm:px-4 ${
-              selected === p.key
+            className={`flex-1 cursor-pointer rounded-lg px-3 py-2 text-[13px] font-bold transition-all sm:flex-none sm:px-4 ${selected === p.key
                 ? "bg-white text-ink-strong shadow-sm"
                 : "text-ink-muted"
-            }`}
+              }`}
           >
             {p.label}
           </button>
@@ -145,6 +153,8 @@ function RangeSelector({
 // Layout from docs/ANALYTICS-DASHBOARD-DESIGN.md section 2.
 export default function AnalyticsTab({ orgId }: { orgId: string }) {
   const searchParams = useSearchParams();
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const result = parseAnalyticsRange(
     {
       range: searchParams.get("range"),
@@ -163,6 +173,43 @@ export default function AnalyticsTab({ orgId }: { orgId: string }) {
     }
   }, [searchParams]);
 
+  const handleDownloadCsv = async () => {
+    if (downloading) return;
+
+    setDownloading(true);
+    setDownloadError(null);
+
+    try {
+      const params = new URLSearchParams({
+        orgId,
+        start: range.start,
+        end: range.end,
+      });
+
+      const [attendanceResponse, retentionResponse] = await Promise.all([
+        fetch(`/api/analytics/attendance?${params}`),
+        fetch(`/api/analytics/retention?${params}`),
+      ]);
+
+      if (!attendanceResponse.ok || !retentionResponse.ok) {
+        throw new Error("Failed to fetch analytics data");
+      }
+
+      const attendance: AttendanceRecord[] =
+        await attendanceResponse.json();
+      const retention: RetentionRecord[] =
+        await retentionResponse.json();
+
+      const csv = buildAnalyticsCsv(attendance, retention);
+
+      downloadCsv(csv, analyticsFilename(range.from, range.to));
+    } catch {
+      setDownloadError("Unable to download CSV. Please try again.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const setRange = (next: AnalyticsRange) =>
     replaceQuery((params) => {
       ["range", "from", "to"].forEach((key) => params.delete(key));
@@ -178,7 +225,19 @@ export default function AnalyticsTab({ orgId }: { orgId: string }) {
         <p className="m-0 pt-2 text-sm font-semibold text-ink-muted">
           {fmtDay(range.from)} – {fmtDay(range.to)}
         </p>
-        <RangeSelector range={range} onChange={setRange} />
+
+        <div className="flex min-w-0 flex-col gap-3 sm:items-end">
+          <RangeSelector range={range} onChange={setRange} />
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleDownloadCsv}
+            disabled={downloading}
+          >
+            {downloading ? "Downloading..." : "Download CSV"}
+          </Button>
+        </div>
+
       </div>
 
       {!result.ok && (
@@ -186,7 +245,11 @@ export default function AnalyticsTab({ orgId }: { orgId: string }) {
           {result.error} Showing the last 30 days instead.
         </Notice>
       )}
-
+      {downloadError && (
+        <p role="alert" className="m-0 text-sm text-bad">
+          {downloadError}
+        </p>
+      )}
       <AttendancePerMeetingChart {...chartProps} />
 
       <div className="grid gap-6 lg:grid-cols-2">
