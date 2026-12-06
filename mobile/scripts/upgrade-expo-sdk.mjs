@@ -1,8 +1,9 @@
 /**
  * Upgrade the app to a new Expo SDK in one command, the same way every time.
  *
- *   npm run upgrade:sdk            upgrade to the latest SDK
- *   npm run upgrade:sdk -- 59      upgrade to a specific SDK
+ *   npm run upgrade:sdk                  upgrade to the latest SDK
+ *   npm run upgrade:sdk -- 59            upgrade to a specific SDK
+ *   npm run upgrade:sdk -- --dry-run     say what it would do, change nothing
  *
  * Expo Go only opens projects on the SDK it was built for, so when the store
  * updates Expo Go to a new SDK, phones stop opening this app until it's
@@ -33,8 +34,11 @@ const readJson = (path) => JSON.parse(readFileSync(join(MOBILE, path), "utf8"));
 const step = (msg) => console.log(`\n\x1b[36m\x1b[1m> ${msg}\x1b[0m`);
 const major = (range) => Number(String(range).match(/\d+/)?.[0]);
 
+const args = process.argv.slice(2);
+// Mobile CI runs `--dry-run` so a broken script turns the PR red.
+const DRY_RUN = args.includes("--dry-run");
 const current = major(readJson("package.json").dependencies.expo);
-const target = Number(process.argv[2]) || major(read("npm view expo@latest version"));
+const target = Number(args.find((arg) => /^\d+$/.test(arg))) || major(read("npm view expo@latest version"));
 
 if (!target) {
   console.error("Couldn't work out the target SDK. Pass it: npm run upgrade:sdk -- 59");
@@ -42,15 +46,17 @@ if (!target) {
 }
 if (target <= current) {
   console.log(`Already on SDK ${current}. Checking that every package matches it...`);
-  run("npx expo install --check");
+  if (DRY_RUN) {
+    console.log("Dry run: would run `npx expo install --check`. Nothing changed.");
+    process.exit(0);
+  }
+  try {
+    run("npx expo install --check");
+  } catch {
+    console.log(`\nSome packages don't match the newest SDK ${current} versions (usually Expo shipped patches). \`npx expo install --fix\` lines them up; CI opens a PR for this every Monday.`);
+    process.exit(1);
+  }
   process.exit(0);
-}
-
-// The upgrade rewrites package.json and the lockfile; don't mix it into other work.
-const dirty = read("git status --porcelain -- package.json package-lock.json");
-if (dirty) {
-  console.error("package.json / package-lock.json have uncommitted changes. Commit or stash them first.");
-  process.exit(1);
 }
 
 step(`Expo SDK ${current} -> ${target}`);
@@ -59,6 +65,18 @@ const released = [read(`npm view "expo@^${target}.0.0" version --json`)].flatMap
 const expoVersion = released.at(-1);
 if (!expoVersion) {
   console.error(`No expo ${target}.x release on npm yet.`);
+  process.exit(1);
+}
+
+if (DRY_RUN) {
+  console.log(`Dry run: would install expo@~${expoVersion}, run \`npx expo install --fix\`, match jest and @types/react, then run the checks. Nothing changed.`);
+  process.exit(0);
+}
+
+// The upgrade rewrites package.json and the lockfile; don't mix it into other work.
+const dirty = read("git status --porcelain -- package.json package-lock.json");
+if (dirty) {
+  console.error("package.json / package-lock.json have uncommitted changes. Commit or stash them first.");
   process.exit(1);
 }
 
