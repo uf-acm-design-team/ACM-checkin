@@ -159,8 +159,13 @@ After a schema change, regenerate the mobile types (`npm run gen:types` in
   round-trips it), `supabase/functions/_shared/` (mobile imports shared
   semester rules and the check-in form validates against these), and
   `supabase/functions/member-check-in/contract.ts` plus the types it uses from
-  `lib/geo.ts` (the check-in screen is typed against them). When you change a
-  web color token, update `mobile/src/theme/tokens.ts` too.
+  `lib/geo.ts` (the check-in screen is typed against them), and
+  `scripts/mobile-demo.mjs`. When you change a web color token, update
+  `mobile/src/theme/tokens.ts` too.
+- Mobile CI also bundles the app for iOS and Android (`expo export`) and runs
+  expo-doctor. Its Expo version checks run with `EXPO_OFFLINE=1`, so they
+  compare against the installed SDK, not Expo's newest patches. New patches
+  arrive as a weekly PR from `.github/workflows/expo-sdk-watch.yml`.
 
 ### Demo and preview routes
 

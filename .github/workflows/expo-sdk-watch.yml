@@ -1,10 +1,15 @@
 name: Expo SDK watch
 
-# Expo Go only opens projects on the SDK it was built for. When Expo ships a
-# new SDK, the app stores update Expo Go and our phones stop opening the app
-# until mobile/ is upgraded. This checks every Monday and opens an issue as
-# soon as a new SDK is out, so we upgrade before the demo breaks.
-# The upgrade itself: `npm run upgrade:sdk` in mobile/ (see mobile/README.md).
+# Runs every Monday and keeps mobile/ current with Expo, two ways:
+#
+# - New SDK (e.g. 58 -> 59): Expo Go only opens projects on the SDK it was
+#   built for, so once the app stores update Expo Go, our phones stop opening
+#   the app until mobile/ is upgraded. `check` opens an issue as soon as a new
+#   SDK is out, so we upgrade before the demo breaks. The upgrade needs a
+#   person: `npm run upgrade:sdk` in mobile/ (see mobile/README.md).
+# - New patches for our SDK (e.g. expo 58.0.26 -> 58.1.0): `patches` runs
+#   `npx expo install --fix` and opens (or updates) one PR with the result,
+#   then starts Mobile CI on it. Someone reviews and merges it.
 on:
   schedule:
     - cron: "0 14 * * 1" # Mondays, 14:00 UTC
@@ -54,3 +59,105 @@ jobs:
           Release notes: https://expo.dev/changelog
           EOF
           )"
+
+  patches:
+    name: Open a PR for new Expo patches
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the update branch
+      pull-requests: write # open, update or close the PR
+      issues: write # fallback when Actions may not open PRs
+      actions: write # start Mobile CI on the branch
+    env:
+      BRANCH: chore/expo-patch-updates
+      TITLE: "chore(mobile): update Expo packages to the latest SDK patches"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install
+        working-directory: mobile
+        run: npm ci
+
+      # Stays on the SDK in package.json; only patch/minor releases of it.
+      - name: Move to the newest patches
+        working-directory: mobile
+        run: npx expo install --fix
+
+      - name: Open or update the PR
+        run: |
+          open_pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+
+          if git diff --quiet -- mobile; then
+            echo "mobile/ is already on the newest patches."
+            if [ -n "$open_pr" ]; then
+              gh pr close "$open_pr" --delete-branch --comment "main already has these versions."
+            fi
+            exit 0
+          fi
+
+          if [ -n "$open_pr" ] && git fetch -q origin "$BRANCH" &&
+            git diff --quiet FETCH_HEAD -- mobile/package.json mobile/package-lock.json mobile/app.json; then
+            echo "PR #$open_pr already has these versions."
+            exit 0
+          fi
+
+          # "| package | from | to |" rows for the PR body
+          changes=$(node -e '
+            const { execSync } = require("child_process");
+            const before = JSON.parse(execSync("git show HEAD:mobile/package.json", { encoding: "utf8" }));
+            const after = require("./mobile/package.json");
+            for (const kind of ["dependencies", "devDependencies"])
+              for (const [name, range] of Object.entries(after[kind] ?? {}))
+                if (before[kind]?.[name] !== range)
+                  console.log(`| ${name} | ${before[kind]?.[name] ?? "(new)"} | ${range} |`);
+          ')
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -A mobile
+          git commit -q -m "$TITLE"
+          git push -q --force origin "$BRANCH"
+
+          cat > "$RUNNER_TEMP/body.md" <<EOF
+          Expo released new patches for our SDK. This PR is \`npx expo install --fix\` in \`mobile/\`, made by the weekly Expo SDK watch workflow.
+
+          | Package | From | To |
+          | --- | --- | --- |
+          $changes
+
+          **Before merging:** Mobile CI must pass on this PR (the workflow starts it). For a bigger jump, also open the app in Expo Go and try sign-in, Home and the Check in tab.
+
+          **After it merges:** run \`npm ci\` in \`mobile/\`.
+
+          Changelog: https://expo.dev/changelog
+          EOF
+
+          if [ -n "$open_pr" ]; then
+            gh pr edit "$open_pr" --body-file "$RUNNER_TEMP/body.md"
+            echo "Updated PR #$open_pr."
+          elif gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "Opened a PR."
+          else
+            # The repo doesn't let Actions open PRs. Leave an issue with a link instead.
+            issue_title="Expo patch updates are ready to open as a PR"
+            existing=$(gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number')
+            if [ -z "$existing" ]; then
+              gh issue create --title "$issue_title" --body "The weekly Expo SDK watch pushed new patch versions to \`$BRANCH\`, but this repo doesn't let GitHub Actions open pull requests.
+
+          Open it here: https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1
+
+          To let the workflow open it itself, a repo admin turns on **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**."
+            fi
+          fi
+
+          # Pushes made with the workflow token don't start other workflows,
+          # but a manual dispatch does.
+          gh workflow run mobile.yml --ref "$BRANCH"
