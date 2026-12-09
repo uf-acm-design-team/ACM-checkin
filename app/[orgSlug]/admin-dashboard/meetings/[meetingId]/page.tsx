@@ -158,7 +158,7 @@ export default function MeetingEditor({
       p_meeting_id: meetingId,
     });
 
-    const nextSettings : MeetingDraft = {title:m.title,description:m.description ?? "",start_time: toDateTimeLocal(m.start_time) ,end_time: toDateTimeLocal(m.end_time) ,status:m.status,is_geo_locked:m.is_geo_locked,latitude:m.latitude?.toString() ?? "", longitude: m.longitude?.toString() ?? "", radius_meters: (m.radius_meters ?? 200).toString(), is_officer_only:m.is_officer_only,checkin_password:password}
+    const nextSettings : MeetingDraft = {title:m.title,description:m.description ?? "",start_time: toDateTimeLocal(m.start_time) ,end_time: toDateTimeLocal(m.end_time) ,status:m.status,is_geo_locked:m.is_geo_locked,latitude:m.latitude?.toString() ?? "", longitude: m.longitude?.toString() ?? "", radius_meters: (m.radius_meters ?? 200).toString(), is_officer_only:m.is_officer_only,checkin_password:password ?? ""}
 
     setMeeting(m);
     setSchema(parsed);

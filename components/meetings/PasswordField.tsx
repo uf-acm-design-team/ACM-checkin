@@ -10,7 +10,7 @@ export function PasswordField({ value, onChange }: PasswordFieldProps) {
     <Field label="Password" optional>
       <input
         type="text"
-        value={value}
+        value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
         placeholder="Leave blank for no password"
         className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
