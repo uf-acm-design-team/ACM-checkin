@@ -23,13 +23,13 @@ import {
   type AttendanceRow,
 } from "@/lib/attendance-csv";
 import { toDateTimeLocal } from "@/lib/meeting-time";
-import {
-  RADIUS_MAX_METERS,
-  RADIUS_MIN_METERS,
-  validateMeetingDraft,
-} from "@/lib/meeting-validation";
 import { updateMeeting } from "../../actions";
 import { ResponsesPanel } from "./responses-panel";
+import { type MeetingDraft, validateMeetingDraft} from "@/lib/meeting-validation";
+import { DateTimeFields } from "@/components/meetings/DateTimeFields";
+import { GeolockFields } from "@/components/meetings/GeolockFields";
+import { PasswordField } from "@/components/meetings/PasswordField";
+
 
 /**
  * Full-page meeting editor: Questions / Settings / Responses.
@@ -62,23 +62,11 @@ type Meeting = {
   form_schema: unknown;
 };
 
-type Settings = {
-  title: string;
-  description: string;
-  start_time: string;
-  end_time: string;
-  status: boolean;
-  is_geo_locked: boolean;
-  latitude: string;
-  longitude: string;
-  radius_meters: string;
-  is_officer_only: boolean;
-  // The actual current password (empty string = none). checkin_password is
-  // column-locked from plain SELECT (see 20260826000000), so this is fetched
-  // separately via the get_meeting_password() RPC in load() rather than
-  // coming back with the rest of the row.
-  checkin_password: string;
-};
+// type Settings = MeetingDraft
+
+// const nextSettings : MeetingDraft{title:m.title,}
+
+
 
 const EDITOR_TABS = [
   { key: "questions", label: "Questions" },
@@ -118,7 +106,7 @@ export default function MeetingEditor({
   const hydrated = useRef(false);
   const [schema, setSchema] = useState<FormSchema>([]);
   const [savedSchema, setSavedSchema] = useState<string>("[]");
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<MeetingDraft | null>(null);
   const [savedSettings, setSavedSettings] = useState<string>("");
 
   const [schemaErrors, setSchemaErrors] = useState<SchemaError[]>([]);
@@ -170,24 +158,7 @@ export default function MeetingEditor({
       p_meeting_id: meetingId,
     });
 
-    const nextSettings: Settings = {
-      title: m.title,
-      description: m.description ?? "",
-      // start_time/end_time are timestamptz, so the raw string carries a UTC
-      // offset. Slicing its first 16 characters (what this used to do, back
-      // when the column was tz-less Eastern wall clock) would prefill the UTC
-      // time -- 7:00 PM for a 3:00 PM meeting -- and saving would push it four
-      // hours later on every visit.
-      start_time: toDateTimeLocal(m.start_time),
-      end_time: toDateTimeLocal(m.end_time),
-      status: m.status,
-      is_geo_locked: m.is_geo_locked,
-      latitude: m.latitude?.toString() ?? "",
-      longitude: m.longitude?.toString() ?? "",
-      radius_meters: (m.radius_meters ?? 200).toString(),
-      is_officer_only: m.is_officer_only,
-      checkin_password: password ?? "",
-    };
+    const nextSettings : MeetingDraft = {title:m.title,description:m.description ?? "",start_time: toDateTimeLocal(m.start_time) ,end_time: toDateTimeLocal(m.end_time) ,status:m.status,is_geo_locked:m.is_geo_locked,latitude:m.latitude?.toString() ?? "", longitude: m.longitude?.toString() ?? "", radius_meters: (m.radius_meters ?? 200).toString(), is_officer_only:m.is_officer_only,checkin_password:password ?? ""}
 
     setMeeting(m);
     setSchema(parsed);
@@ -290,6 +261,9 @@ export default function MeetingEditor({
     }
     router.push(`/${orgSlug}/admin-dashboard`);
   };
+
+  const patchSettings = (patch: Partial<MeetingDraft>) =>
+  setSettings((prev) => (prev ? { ...prev, ...patch } : prev));
 
   const useCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -510,28 +484,13 @@ export default function MeetingEditor({
               />
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Start time">
-                <input
-                  type="datetime-local"
-                  value={settings.start_time}
-                  onChange={(e) =>
-                    setSettings({ ...settings, start_time: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-                />
-              </Field>
-              <Field label="End time">
-                <input
-                  type="datetime-local"
-                  value={settings.end_time}
-                  onChange={(e) =>
-                    setSettings({ ...settings, end_time: e.target.value })
-                  }
-                  className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-                />
-              </Field>
-            </div>
+            <DateTimeFields
+              startTime={settings.start_time}
+              endTime={settings.end_time}
+              onChange={patchSettings}
+              required
+              layout="stacked"
+            />
 
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3">
               <input
@@ -550,80 +509,16 @@ export default function MeetingEditor({
               </span>
             </label>
 
-            <div className="rounded-lg border border-line p-3">
-              <label className="flex cursor-pointer items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={settings.is_geo_locked}
-                  onChange={(e) =>
-                    setSettings({ ...settings, is_geo_locked: e.target.checked })
-                  }
-                  className="mt-0.5"
-                />
-                <span className="text-sm">
-                  <span className="font-bold">Require being on location</span>
-                  <span className="block text-xs text-ink-muted">
-                    Check-in is refused beyond the radius below.
-                  </span>
-                </span>
-              </label>
 
-              {settings.is_geo_locked && (
-                <div className="mt-3 flex flex-col gap-2.5 border-t border-line-soft pt-3">
-                  <button
-                    type="button"
-                    onClick={useCurrentLocation}
-                    disabled={locating}
-                    className="cursor-pointer rounded-lg border border-line px-3 py-2 text-xs font-bold text-ink-strong hover:bg-canvas disabled:opacity-50"
-                  >
-                    {locating ? "Getting location..." : "📍 Use current location"}
-                  </button>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="Latitude" small>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={settings.latitude}
-                        onChange={(e) =>
-                          setSettings({ ...settings, latitude: e.target.value })
-                        }
-                        placeholder="29.648"
-                        className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                      />
-                    </Field>
-                    <Field label="Longitude" small>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        value={settings.longitude}
-                        onChange={(e) =>
-                          setSettings({ ...settings, longitude: e.target.value })
-                        }
-                        placeholder="-82.344"
-                        className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Radius (meters)" small>
-                    <input
-                      type="number"
-                      min={RADIUS_MIN_METERS}
-                      max={RADIUS_MAX_METERS}
-                      step={10}
-                      value={settings.radius_meters}
-                      onChange={(e) =>
-                        setSettings({ ...settings, radius_meters: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                    />
-                  </Field>
-                  <p className="text-[11px] text-ink-muted">
-                    200m suits a lecture hall. Phone GPS is only accurate to
-                    roughly 10–50m indoors, so avoid going much tighter.
-                  </p>
-                </div>
-              )}
-            </div>
+            <GeolockFields
+              isGeoLocked={settings.is_geo_locked}
+              latitude={settings.latitude}
+              longitude={settings.longitude}
+              radiusMeters={settings.radius_meters}
+              locating={locating}
+              onUseCurrentLocation={useCurrentLocation}
+              onChange={patchSettings}
+            />
 
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3">
               <input
@@ -643,20 +538,11 @@ export default function MeetingEditor({
               </span>
             </label>
 
-            <Field label="Password" optional>
-              <input
-                type="text"
-                value={settings.checkin_password}
-                onChange={(e) =>
-                  setSettings({ ...settings, checkin_password: e.target.value })
-                }
-                placeholder="Leave blank for no password"
-                className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-              />
-              <p className="mt-1 text-[11px] text-ink-muted">
-                Required from everyone checking in, guest or member.
-              </p>
-            </Field>
+            <PasswordField
+              value={settings.checkin_password}
+              onChange={(checkin_password) => patchSettings({ checkin_password })}
+            />
+            
           </div>
         )}
 
