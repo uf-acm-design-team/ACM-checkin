@@ -231,9 +231,17 @@ On GitHub the package check compares against the versions our installed `expo` e
 
 ## Upgrading the Expo SDK
 
-Expo Go only opens apps built for **its own** SDK, and the App Store / Google Play update it to each new SDK a few weeks after Expo releases it. When that happens, nobody's phone can open the app until it's upgraded. A GitHub check runs every Monday and opens an issue ("Upgrade the mobile app to Expo SDK N") as soon as a new SDK is out, so one person can upgrade before it bites.
+Expo Go only opens apps built for **its own** SDK, and the App Store / Google Play update it to each new SDK a few weeks after Expo releases it. When that happens, nobody's phone can open the app until it's upgraded.
 
-**One person upgrades**, on a new branch from `main`, in the `mobile` folder:
+A GitHub check runs every Monday. As soon as a new SDK is out, it runs the upgrade below itself and opens a PR, **"chore(mobile): upgrade to Expo SDK N"**, that says what still fails. One person then:
+
+1. Checks out that branch and fixes anything listed as **still failing** (push to the branch; the check won't touch the PR again).
+2. Updates Expo Go on a phone, runs the app from the branch, and tries sign-in, Home and the Check in tab.
+3. Merges it.
+
+If the automatic upgrade crashes partway, or GitHub Actions isn't allowed to open PRs, you get an issue ("Upgrade the mobile app to Expo SDK N") instead, with the log or a link to open the PR.
+
+**To upgrade by hand**, on a new branch from `main`, in the `mobile` folder:
 
 ```bash
 npm run upgrade:sdk

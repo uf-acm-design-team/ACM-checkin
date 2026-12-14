@@ -165,7 +165,9 @@ After a schema change, regenerate the mobile types (`npm run gen:types` in
 - Mobile CI also bundles the app for iOS and Android (`expo export`) and runs
   expo-doctor. Its Expo version checks run with `EXPO_OFFLINE=1`, so they
   compare against the installed SDK, not Expo's newest patches. New patches
-  arrive as a weekly PR from `.github/workflows/expo-sdk-watch.yml`.
+  arrive as a weekly PR from `.github/workflows/expo-sdk-watch.yml`, and a
+  new SDK as an upgrade PR (it runs `npm run upgrade:sdk`) that a person
+  finishes and tests on a phone.
 
 ### Demo and preview routes
 
