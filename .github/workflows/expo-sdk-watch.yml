@@ -92,20 +92,41 @@ jobs:
 
       - name: Open or update the PR
         run: |
+          bot_email="41898282+github-actions[bot]@users.noreply.github.com"
+          issue_title="Expo patch updates are ready to open as a PR"
           open_pr=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')
+
+          # The fallback issue below is only needed while no PR is open.
+          close_fallback_issue() {
+            issue=$(gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number')
+            if [ -n "$issue" ]; then gh issue close "$issue" --comment "$1"; fi
+          }
 
           if git diff --quiet -- mobile; then
             echo "mobile/ is already on the newest patches."
             if [ -n "$open_pr" ]; then
               gh pr close "$open_pr" --delete-branch --comment "main already has these versions."
             fi
+            close_fallback_issue "main already has these versions."
             exit 0
           fi
 
-          if [ -n "$open_pr" ] && git fetch -q origin "$BRANCH" &&
-            git diff --quiet FETCH_HEAD -- mobile/package.json mobile/package-lock.json mobile/app.json; then
-            echo "PR #$open_pr already has these versions."
-            exit 0
+          if [ -n "$open_pr" ]; then
+            close_fallback_issue "PR #$open_pr is open."
+
+            # Someone pushed fixes to the PR (e.g. for a patch that broke a
+            # type). Force-pushing would throw them away, so leave it alone.
+            others=$(gh pr view "$open_pr" --json commits --jq "[.commits[].authors[].email | select(. != \"$bot_email\")] | length")
+            if [ "$others" != "0" ]; then
+              echo "PR #$open_pr has commits from people; not touching it."
+              exit 0
+            fi
+
+            if git fetch -q origin "$BRANCH" &&
+              git diff --quiet FETCH_HEAD -- mobile/package.json mobile/package-lock.json mobile/app.json; then
+              echo "PR #$open_pr already has these versions."
+              exit 0
+            fi
           fi
 
           # "| package | from | to |" rows for the PR body
@@ -120,7 +141,7 @@ jobs:
           ')
 
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "$bot_email"
           git switch -C "$BRANCH"
           git add -A mobile
           git commit -q -m "$TITLE"
@@ -145,9 +166,9 @@ jobs:
             echo "Updated PR #$open_pr."
           elif gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/body.md"; then
             echo "Opened a PR."
+            close_fallback_issue "The workflow opened the PR itself."
           else
             # The repo doesn't let Actions open PRs. Leave an issue with a link instead.
-            issue_title="Expo patch updates are ready to open as a PR"
             existing=$(gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number')
             if [ -z "$existing" ]; then
               gh issue create --title "$issue_title" --body "The weekly Expo SDK watch pushed new patch versions to \`$BRANCH\`, but this repo doesn't let GitHub Actions open pull requests.
