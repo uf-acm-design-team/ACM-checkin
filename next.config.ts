@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
     root: __dirname,
   },
   outputFileTracingRoot: __dirname,
+  // Keeps old /<org>/analytics links working (AC-35).
+  async redirects() {
+    return [
+      {
+        source: "/:orgSlug((?!api/)[^/]+)/analytics",
+        destination: "/:orgSlug/admin-dashboard?tab=analytics",
+        permanent: false,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
