@@ -11,7 +11,7 @@ export default function OrgNotFound() {
   const slug = params?.orgSlug ?? "";
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-var(--org-nav-h))] w-full max-w-2xl items-center justify-center bg-canvas px-6 py-10 text-ink">
+    <div className="mx-auto flex min-h-dvh w-full max-w-2xl items-center justify-center bg-canvas px-6 py-10 text-ink">
       <div className="flex flex-col gap-5">
         <Eyebrow tone="bad">Club not found</Eyebrow>
 
@@ -31,13 +31,6 @@ export default function OrgNotFound() {
             className="rounded-control bg-accent px-5 py-4 font-semibold text-accent-ink transition-colors hover:bg-accent-deep"
           >
             Go to home
-          </Link>
-
-          <Link
-            href="/dashboard"
-            className="rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-sunken"
-          >
-            Go to dashboard
           </Link>
         </div>
 
