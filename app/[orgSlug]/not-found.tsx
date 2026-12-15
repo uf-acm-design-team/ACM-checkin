@@ -2,11 +2,13 @@
 
 import React from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { Eyebrow, Chip } from "@/components/ui/primitives";
 
 /** The custom 404 for a mistyped or invalid club slug. */
-export default function OrgNotFound({ params }: { params: Promise<{ orgSlug: string }> }) {
-  const slug = React.use(params).orgSlug;
+export default function OrgNotFound() {
+  const params = useParams<{ orgSlug?: string }>();
+  const slug = params?.orgSlug ?? "";
 
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-var(--org-nav-h))] w-full max-w-2xl items-center justify-center bg-canvas px-6 py-10 text-ink">
@@ -17,7 +19,7 @@ export default function OrgNotFound({ params }: { params: Promise<{ orgSlug: str
           404
         </p>
 
-        <p className="m-0 text-[17px] leading-relaxed text-ink-strong">
+        <p className="m-0 text-[17px] leading-relaxed text-ink-strong wrap-break-word">
           We couldn&apos;t find the club{" "}
           <span className="font-semibold text-ink">{slug}</span>. It may have been
           removed, renamed, or never existed.
@@ -32,10 +34,10 @@ export default function OrgNotFound({ params }: { params: Promise<{ orgSlug: str
           </Link>
 
           <Link
-            href="/[orgSlug]/checkin"
+            href="/dashboard"
             className="rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-sunken"
           >
-            Try another club check-in
+            Go to dashboard
           </Link>
         </div>
 

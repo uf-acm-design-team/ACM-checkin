@@ -29,10 +29,10 @@ export default function NotFound() {
           </Link>
 
           <Link
-            href="/[orgSlug]/checkin"
+            href="/dashboard"
             className="rounded-card border border-line bg-surface px-4 py-3 text-sm font-semibold text-ink-muted transition-colors hover:bg-surface-sunken"
           >
-            Try a club check-in
+            Go to dashboard
           </Link>
         </div>
 

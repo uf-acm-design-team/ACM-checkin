@@ -42,6 +42,7 @@ export default function Dashboard() {
   const [orgsLoading, setOrgsLoading] = useState(true);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [isGlobalAdmin, setIsGlobalAdmin] = useState(false);
+  const [fetchError, setFetchError] = useState<Error | null>(null);
   const router = useRouter();
   const supabase = createClient();
 
@@ -80,6 +81,7 @@ export default function Dashboard() {
     }
 
     const fetchMemberships = async () => {
+      setFetchError(null);
       try {
         const { data, error } = await supabase
           .from("memberships")
@@ -88,6 +90,7 @@ export default function Dashboard() {
 
         if (error) {
           console.error("Error fetching memberships:", JSON.stringify(error, null, 2));
+          setFetchError(new Error(error.message || "Failed to fetch clubs"));
         } else {
           const rows = (data ?? []) as unknown as MembershipRow[];
           const orgs = rows
@@ -140,6 +143,9 @@ export default function Dashboard() {
         }
       } catch (err) {
         console.error("Unexpected error fetching organizations:", err);
+        setFetchError(
+          err instanceof Error ? err : new Error("Failed to fetch clubs"),
+        );
       } finally {
         setOrgsLoading(false);
       }
@@ -159,6 +165,10 @@ export default function Dashboard() {
         <span className="text-sm text-ink-faint">Loading…</span>
       </div>
     );
+  }
+
+  if (fetchError) {
+    throw fetchError;
   }
 
   return (

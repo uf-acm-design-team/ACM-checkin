@@ -1,5 +1,5 @@
 
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 
 import { AttendancePerMeetingChart } from "@/components/charts/attendance-per-meeting-chart";
@@ -24,16 +24,20 @@ export default async function AnalyticsPage({
     .from("organizations")
     .select("id")
     .eq("slug", orgSlug)
-    .single();
+    .maybeSingle();
 
-  if (error || !organization) {
+  if (error) {
     return (
-      <main className="min-h-screen bg-background p-8">
+      <main className="min-h-screen bg-canvas p-8">
         <p className="text-ink">
-          Organization not found.
+          Couldn&apos;t load organization analytics.
         </p>
       </main>
     );
+  }
+
+  if (!organization) {
+    notFound();
   }
 
    // TODO (AC-16): Use the shared Analytics tab date selector

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import NotFound from "@/app/not-found";
 import { useUser } from "@clerk/nextjs";
 import { createClient } from "../utils/supabase/client";
 import { useBranding } from "@/app/components/BrandingProvider";
@@ -31,6 +32,7 @@ export default function OrgPage({
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [attendanceCount, setAttendanceCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [orgNotFound, setOrgNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
@@ -49,11 +51,14 @@ export default function OrgPage({
         return;
       }
 
+      setOrgNotFound(false);
+      setError(null);
+
       const { data: org, error: orgError } = await supabase
         .from("organizations")
         .select("id, name, slug")
         .eq("slug", orgSlug)
-        .single();
+        .maybeSingle();
 
       // Distinguish "no such club" from "the query failed". Collapsing both
       // into "Club does not exist" hides auth/permission errors -- an invalid
@@ -67,7 +72,7 @@ export default function OrgPage({
       }
 
       if (!org) {
-        setError("Club does not exist");
+        setOrgNotFound(true);
         setLoading(false);
         return;
       }
@@ -104,16 +109,20 @@ export default function OrgPage({
     );
   }
 
+  if (orgNotFound) {
+    return <NotFound />;
+  }
+
   if (error || !organization) {
     return (
       <div className="mx-auto flex min-h-[calc(100dvh-var(--org-nav-h))] w-full max-w-md flex-col justify-center px-5 py-8">
         <div className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-6">
-          <Eyebrow>Org not found</Eyebrow>
+          <Eyebrow>Couldn&apos;t load club</Eyebrow>
           <p className="m-0 text-[17px] font-bold text-ink">
-            No org at /{orgSlug}
+            Something went wrong loading /{orgSlug}
           </p>
           <p className="m-0 text-[13.5px] leading-relaxed text-ink-muted">
-            {error ?? "Check the link or scan the QR again."}
+            {error ?? "Check your connection and try again."}
           </p>
         </div>
       </div>
