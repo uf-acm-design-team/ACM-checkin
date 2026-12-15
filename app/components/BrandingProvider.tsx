@@ -6,6 +6,7 @@ import type { Branding } from "@/lib/branding";
 export type BrandingContextValue = Branding & {
   name: string;
   slug: string;
+  orgExists?: boolean;
 };
 
 const BrandingContext = createContext<BrandingContextValue | null>(null);
