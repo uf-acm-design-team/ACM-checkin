@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { ArrowLeft } from "lucide-react";
-
 import { createClient } from "@/app/utils/supabase/client";
 import { FormBuilder } from "@/components/forms/form-builder";
 import {
@@ -61,10 +60,6 @@ type Meeting = {
   is_officer_only: boolean;
   form_schema: unknown;
 };
-
-// type Settings = MeetingDraft
-
-// const nextSettings : MeetingDraft{title:m.title,}
 
 
 
@@ -158,7 +153,17 @@ export default function MeetingEditor({
       p_meeting_id: meetingId,
     });
 
-    const nextSettings : MeetingDraft = {title:m.title,description:m.description ?? "",start_time: toDateTimeLocal(m.start_time) ,end_time: toDateTimeLocal(m.end_time) ,status:m.status,is_geo_locked:m.is_geo_locked,latitude:m.latitude?.toString() ?? "", longitude: m.longitude?.toString() ?? "", radius_meters: (m.radius_meters ?? 200).toString(), is_officer_only:m.is_officer_only,checkin_password:password ?? ""}
+    // start_time/end_time are timestamptz, so the raw string carries a UTC
+    // offset. Slicing its first 16 characters (what this used to do, back
+    // when the column was tz-less Eastern wall clock) would prefill the UTC
+    // time -- 7:00 PM for a 3:00 PM meeting -- and saving would push it four
+    // hours later on every visit.
+
+    const nextSettings : MeetingDraft = {title: m.title, description: m.description ?? "",
+      start_time: toDateTimeLocal(m.start_time), end_time: toDateTimeLocal(m.end_time) ,
+      status: m.status, is_geo_locked:m.is_geo_locked,latitude:m.latitude?.toString() ?? "", 
+      longitude: m.longitude?.toString() ?? "", radius_meters: (m.radius_meters ?? 200).toString(),
+      is_officer_only: m.is_officer_only, checkin_password:password ?? ""}
 
     setMeeting(m);
     setSchema(parsed);
@@ -489,7 +494,7 @@ export default function MeetingEditor({
               endTime={settings.end_time}
               onChange={patchSettings}
               required
-              layout="stacked"
+              layout="grid"
             />
 
             <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3">
@@ -542,7 +547,6 @@ export default function MeetingEditor({
               value={settings.checkin_password}
               onChange={(checkin_password) => patchSettings({ checkin_password })}
             />
-            
           </div>
         )}
 

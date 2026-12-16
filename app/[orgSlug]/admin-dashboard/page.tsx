@@ -84,20 +84,10 @@ interface Meeting {
 // Creation only collects the scheduling fields; questions are authored in the
 // full-page editor (admin-dashboard/meetings/[meetingId]), which is where the
 // officer lands right after creating. A form builder does not fit in a dialog.
-// const EMPTY_MEETING_DRAFT = {
-//   title: "",
-//   description: "",
-//   start_time: "",
-//   end_time: "",
-//   status: true,
-//   is_geo_locked: false,
-//   latitude: "",
-//   longitude: "",
-//   radius_meters: "200",
-//   is_officer_only: false,
-//   checkin_password: "",
-// };
-const EMPTY_MEETING_DRAFT: MeetingDraft = {title:"",description:"",start_time:"",end_time:"",status:true,is_geo_locked:false,latitude:"",longitude:"",radius_meters:"200",is_officer_only:false,checkin_password:""}
+
+const EMPTY_MEETING_DRAFT: MeetingDraft = {title:"",description:"",start_time:"",end_time:"",
+  status:true,is_geo_locked:false,latitude:"",longitude:"",radius_meters:"200",
+  is_officer_only:false,checkin_password:""}
 
 interface CheckIn {
   first_name: string;
@@ -1629,7 +1619,7 @@ export default function AdminDashboard({
                 value={meetingDraft.checkin_password}
                 onChange={(checkin_password) => patchDraft({ checkin_password })}
               />
-
+              
               {meetingError && (
                 <p className="text-sm text-bad">{meetingError}</p>
               )}
