@@ -5,6 +5,7 @@
  *   npm run upgrade:sdk            upgrade to the latest SDK, or, if already
  *                                  on it, catch up with its latest patches
  *   npm run upgrade:sdk -- 59      upgrade to a specific SDK
+ *   npm run upgrade:sdk -- --dry-run  show the steps without changing files
  *
  * Two situations need this:
  *
@@ -12,9 +13,9 @@
  *   when the store updates Expo Go to a new SDK, phones stop opening this app
  *   until it's upgraded too.
  * - New patches for the SDK we're on. Expo keeps publishing patch releases
- *   (e.g. expo 58.0.26 -> 58.1.0), and `expo install --check` in Mobile CI
- *   compares against Expo's live list of expected versions, so CI starts
- *   failing with "Found outdated dependencies" without any code changing.
+ *   (e.g. expo 58.0.26 -> 58.1.0). Local `expo install --check` compares
+ *   against Expo's live list; Mobile CI checks the installed SDK offline,
+ *   and the weekly patch PR picks up new releases.
  *
  * For a new SDK the script:
  *
@@ -47,8 +48,11 @@ const readJson = (path) => JSON.parse(readFileSync(join(MOBILE, path), "utf8"));
 const step = (msg) => console.log(`\n\x1b[36m\x1b[1m> ${msg}\x1b[0m`);
 const major = (range) => Number(String(range).match(/\d+/)?.[0]);
 
+const args = process.argv.slice(2);
+// Mobile CI runs `--dry-run` so a broken script turns the PR red.
+const DRY_RUN = args.includes("--dry-run");
 const current = major(readJson("package.json").dependencies.expo);
-const target = Number(process.argv[2]) || major(read("npm view expo@latest version"));
+const target = Number(args.find((arg) => /^\d+$/.test(arg))) || major(read("npm view expo@latest version"));
 
 if (!target) {
   console.error("Couldn't work out the target SDK. Pass it: npm run upgrade:sdk -- 59");
@@ -62,7 +66,7 @@ const newSdk = target > current;
 
 // Both paths rewrite package.json and the lockfile; don't mix that into other work.
 const dirty = read("git status --porcelain -- package.json package-lock.json");
-if (dirty) {
+if (dirty && !DRY_RUN) {
   console.error("package.json / package-lock.json have uncommitted changes. Commit or stash them first.");
   process.exit(1);
 }
@@ -93,6 +97,11 @@ if (newSdk) {
     process.exit(1);
   }
 
+  if (DRY_RUN) {
+    console.log(`Dry run: would install expo@~${expoVersion}, run \`npx expo install --fix\`, match jest and @types/react, then run the checks. Nothing changed.`);
+    process.exit(0);
+  }
+
   try {
     upgradeInPlace(expoVersion);
   } catch {
@@ -117,6 +126,10 @@ if (newSdk) {
   if (devUpdates.length) run(`npm install --save-dev ${devUpdates.join(" ")}`);
 } else {
   step(`Already on SDK ${current}. Moving every Expo package to the version it expects`);
+  if (DRY_RUN) {
+    console.log("Dry run: would run `npx expo install --fix` and the checks. Nothing changed.");
+    process.exit(0);
+  }
   // A no-op ("Dependencies are up to date") when nothing is behind.
   run("npx expo install --fix");
 }
