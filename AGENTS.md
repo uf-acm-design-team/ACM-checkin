@@ -238,8 +238,11 @@ Two related behaviours to keep in mind:
   enforced on either side, because there's nothing to measure against.
 - The reported `accuracy` is passed along but does not widen the radius.
 
-### The meeting editor still writes from the browser
+### The server action enforces meeting validation
 
-`admin-dashboard/meetings/[meetingId]/page.tsx` saves with the browser client,
-not a server action. It runs `validateMeetingDraft` before the update and RLS
-limits it to officers, but the validation runs client-side only.
+The meeting editor saves through the `updateMeeting` server action
+(`admin-dashboard/actions.ts`), which runs `validateMeetingDraft` on the server.
+The database has no CHECK constraints on `latitude`, `longitude`,
+`radius_meters`, or end time after start time, and RLS lets officers update
+`meetings` directly, so the SQL editor or a direct API call can still store
+values the action would reject.
