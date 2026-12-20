@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { createClient } from "../../utils/supabase/client";
 import { useBranding } from "@/app/components/BrandingProvider";
@@ -19,6 +19,7 @@ import {
   Spinner,
 } from "@/components/ui/primitives";
 import BrandingTab from "./branding-tab";
+import MembershipThresholdCard from "./membership-threshold-card";
 import QRCodeTab from "./qr-code-tab";
 import AnalyticsTab, { clearAnalyticsParams } from "./analytics-tab";
 import {
@@ -27,11 +28,6 @@ import {
   type AnswerMap,
   type FormSchema,
 } from "@/lib/form-schema";
-import {
-  RADIUS_MAX_METERS,
-  RADIUS_MIN_METERS,
-  validateMeetingDraft,
-} from "@/lib/meeting-validation";
 import {
   attendanceFilename,
   buildAttendanceCsv,
@@ -52,12 +48,18 @@ import {
 } from "@/lib/live-checkins";
 import { useLiveCheckIns, type AttendanceInsert } from "./use-live-checkins";
 import { createMeeting, deleteMeeting, setMeetingStatus } from "./actions";
+import { type MeetingDraft, validateMeetingDraft} from "@/lib/meeting-validation";
+import { DateTimeFields } from "@/components/meetings/DateTimeFields";
+import { GeolockFields } from "@/components/meetings/GeolockFields";
+import { PasswordField } from "@/components/meetings/PasswordField";
+
 
 interface Organization {
   id: string;
   name: string;
   slug: string;
   branding: unknown;
+  membership_threshold: number | null;
 }
 
 interface Meeting {
@@ -72,7 +74,7 @@ interface Meeting {
   latitude: number | null;
   longitude: number | null;
   radius_meters: number | null;
-  is_officer_only: boolean;
+  is_officer_only: boolean; 
   requires_checkin_password: boolean;
   // Parsed once on fetch: the list needs its length for the badge and the CSV
   // export needs the questions themselves for its columns.
@@ -84,20 +86,10 @@ interface Meeting {
 // Creation only collects the scheduling fields; questions are authored in the
 // full-page editor (admin-dashboard/meetings/[meetingId]), which is where the
 // officer lands right after creating. A form builder does not fit in a dialog.
-const EMPTY_MEETING_DRAFT = {
-  title: "",
-  description: "",
-  start_time: "",
-  end_time: "",
-  status: true,
-  is_geo_locked: false,
-  latitude: "",
-  longitude: "",
-  radius_meters: "200",
-  is_officer_only: false,
-  checkin_password: "",
-};
-type MeetingDraft = typeof EMPTY_MEETING_DRAFT;
+
+const EMPTY_MEETING_DRAFT: MeetingDraft = {title:"",description:"",start_time:"",end_time:"",
+  status:true,is_geo_locked:false,latitude:"",longitude:"",radius_meters:"200",
+  is_officer_only:false,checkin_password:""}
 
 interface CheckIn {
   first_name: string;
@@ -154,7 +146,7 @@ const TABS = [
   { key: "members", label: "Members" },
   { key: "qr-code", label: "QR Code" },
   { key: "audit-log", label: "Audit Log" },
-  { key: "branding", label: "Branding" },
+  { key: "branding", label: "Club settings" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -196,6 +188,7 @@ export default function AdminDashboard({
 
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
+  const [orgNotFound, setOrgNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Only Analytics is deep-linkable (?tab=analytics).
   const [activeTab, setActiveTab] = useState<TabKey>(() =>
@@ -251,14 +244,23 @@ export default function AdminDashboard({
     if (!isLoaded || !user || !adminCheckFinished) return;
 
     const fetchOrganization = async () => {
+      setOrgNotFound(false);
+      setError(null);
+
       const { data, error } = await supabase
         .from("organizations")
-        .select("id, name, slug, branding")
+        .select("id, name, slug, branding, membership_threshold")
         .eq("slug", orgSlug)
-        .single();
+        .maybeSingle();
 
-      if (error || !data) {
-        setError("Organization not found");
+      if (error) {
+        setError(`Couldn't load this organization: ${error.message}`);
+        setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        setOrgNotFound(true);
         setLoading(false);
         return;
       }
@@ -388,11 +390,11 @@ export default function AdminDashboard({
     if (!organization) return;
     setMembersLoading(true);
     try {
-      setMembers(await fetchOrgMembers(supabase, organization.id, orgSlug));
+      setMembers(await fetchOrgMembers(supabase, organization.id, organization.membership_threshold));
     } finally {
       setMembersLoading(false);
     }
-  }, [organization, orgSlug, supabase]);
+  }, [organization, supabase]);
 
   useEffect(() => {
     if (!organization) return;
@@ -483,6 +485,9 @@ export default function AdminDashboard({
   const openEditMeeting = (m: Meeting) => {
     router.push(`/${orgSlug}/admin-dashboard/meetings/${m.id}`);
   };
+
+  const patchDraft = (patch: Partial<MeetingDraft>) =>
+  setMeetingDraft((prev) => ({ ...prev, ...patch }));
 
   // Fill lat/lng from the officer's current position. They are expected to be
   // standing at the meeting location when setting this up; the alternative
@@ -840,6 +845,10 @@ export default function AdminDashboard({
         <span className="text-sm text-ink-faint">Loading…</span>
       </div>
     );
+  }
+
+  if (orgNotFound) {
+    notFound();
   }
 
   if (error || !organization) {
@@ -1477,7 +1486,7 @@ export default function AdminDashboard({
           {activeTab === "members" && (
             <MembersTab
               orgId={organization.id}
-              orgSlug={orgSlug}
+              membershipThreshold={organization.membership_threshold}
               membershipRole={membershipRole}
               isGlobalAdmin={isGlobalAdmin}
               meetings={meetings}
@@ -1501,13 +1510,22 @@ export default function AdminDashboard({
 
           {/* BRANDING */}
           {activeTab === "branding" && canManageOrg && (
-            <BrandingTab
-              orgId={organization.id}
-              branding={resolveBranding(organization.branding)}
-              onSaved={(next) =>
-                setOrganization((prev) => (prev ? { ...prev, branding: next } : prev))
-              }
-            />
+            <div className="space-y-6">
+              <MembershipThresholdCard
+                orgSlug={organization.slug}
+                threshold={organization.membership_threshold}
+                onSaved={(next) =>
+                  setOrganization((prev) => (prev ? { ...prev, membership_threshold: next } : prev))
+                }
+              />
+              <BrandingTab
+                orgId={organization.id}
+                branding={resolveBranding(organization.branding)}
+                onSaved={(next) =>
+                  setOrganization((prev) => (prev ? { ...prev, branding: next } : prev))
+                }
+              />
+            </div>
           )}
         </main>
       </div>
@@ -1561,40 +1579,13 @@ export default function AdminDashboard({
                   className="w-full resize-y rounded-lg border border-line px-3 py-2.5 text-sm"
                 />
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-ink-muted">
-                  Start Time
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={meetingDraft.start_time}
-                  onChange={(e) =>
-                    setMeetingDraft({
-                      ...meetingDraft,
-                      start_time: e.target.value,
-                    })
-                  }
-                  className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-ink-muted">
-                  End Time
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={meetingDraft.end_time}
-                  onChange={(e) =>
-                    setMeetingDraft({
-                      ...meetingDraft,
-                      end_time: e.target.value,
-                    })
-                  }
-                  className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-                />
-              </div>
+              <DateTimeFields
+                startTime={meetingDraft.start_time}
+                endTime={meetingDraft.end_time}
+                onChange={patchDraft}
+                required
+                layout="stacked"
+              />
               {/* Open for check-in. Guests only ever see status = true
                   meetings (meetings_anon_read_active), so this is the switch
                   that makes a meeting checkin-able. */}
@@ -1618,101 +1609,15 @@ export default function AdminDashboard({
                 </span>
               </label>
 
-              <div className="rounded-lg border border-line p-3">
-                <label className="flex cursor-pointer items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    checked={meetingDraft.is_geo_locked}
-                    onChange={(e) =>
-                      setMeetingDraft({
-                        ...meetingDraft,
-                        is_geo_locked: e.target.checked,
-                      })
-                    }
-                    className="mt-0.5"
-                  />
-                  <span className="text-sm">
-                    <span className="font-bold">Require being on location</span>
-                    <span className="block text-xs text-ink-muted">
-                      Check-in is refused beyond the radius below.
-                    </span>
-                  </span>
-                </label>
-
-                {meetingDraft.is_geo_locked && (
-                  <div className="mt-3 flex flex-col gap-2.5 border-t border-line-soft pt-3">
-                    <button
-                      type="button"
-                      onClick={useCurrentLocation}
-                      disabled={locating}
-                      className="cursor-pointer rounded-lg border border-line px-3 py-2 text-xs font-bold text-ink-strong hover:bg-canvas disabled:opacity-50"
-                    >
-                      {locating ? "Getting location..." : "📍 Use current location"}
-                    </button>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-ink-muted">
-                          Latitude
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={meetingDraft.latitude}
-                          onChange={(e) =>
-                            setMeetingDraft({
-                              ...meetingDraft,
-                              latitude: e.target.value,
-                            })
-                          }
-                          placeholder="29.648"
-                          className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-ink-muted">
-                          Longitude
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={meetingDraft.longitude}
-                          onChange={(e) =>
-                            setMeetingDraft({
-                              ...meetingDraft,
-                              longitude: e.target.value,
-                            })
-                          }
-                          placeholder="-82.344"
-                          className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-bold text-ink-muted">
-                        Radius (meters)
-                      </label>
-                      <input
-                        type="number"
-                        min={RADIUS_MIN_METERS}
-                        max={RADIUS_MAX_METERS}
-                        step={10}
-                        value={meetingDraft.radius_meters}
-                        onChange={(e) =>
-                          setMeetingDraft({
-                            ...meetingDraft,
-                            radius_meters: e.target.value,
-                          })
-                        }
-                        className="w-full rounded-lg border border-line px-2.5 py-2 text-sm"
-                      />
-                      <p className="mt-1 text-[11px] text-ink-muted">
-                        200m suits a lecture hall. Phone GPS is only accurate to
-                        roughly 10–50m indoors, so avoid going much tighter.
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GeolockFields
+                isGeoLocked={meetingDraft.is_geo_locked}
+                latitude={meetingDraft.latitude}
+                longitude={meetingDraft.longitude}
+                radiusMeters={meetingDraft.radius_meters}
+                locating={locating}
+                onUseCurrentLocation={useCurrentLocation}
+                onChange={patchDraft}
+              />
 
               <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3">
                 <input
@@ -1735,27 +1640,11 @@ export default function AdminDashboard({
                 </span>
               </label>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-ink-muted">
-                  Password <span className="font-medium">(optional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={meetingDraft.checkin_password}
-                  onChange={(e) =>
-                    setMeetingDraft({
-                      ...meetingDraft,
-                      checkin_password: e.target.value,
-                    })
-                  }
-                  placeholder="Leave blank for no password"
-                  className="w-full rounded-lg border border-line px-3 py-2.5 text-sm"
-                />
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  Required from everyone checking in, guest or member.
-                </p>
-              </div>
-
+              <PasswordField
+                value={meetingDraft.checkin_password}
+                onChange={(checkin_password) => patchDraft({ checkin_password })}
+              />
+              
               {meetingError && (
                 <p className="text-sm text-bad">{meetingError}</p>
               )}

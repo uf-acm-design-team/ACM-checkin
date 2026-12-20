@@ -45,6 +45,9 @@ export default async function OrgTheme({
 
   const branding = resolveBranding(data?.branding);
   const name = data?.name ?? "";
+  // Only false when the query succeeded and returned no matching club row;
+  // transient lookup errors still treat the org as potentially present.
+  const orgExists = Boolean(data) || Boolean(result.error);
 
   return (
     <>
@@ -52,7 +55,7 @@ export default async function OrgTheme({
           Scoped to :root so the tokens reach the whole subtree, including
           portalled content. */}
       {applyAccent && <style>{`:root{${brandingToCssVars(branding)}}`}</style>}
-      <BrandingProvider value={{ name, slug, ...branding }}>
+      <BrandingProvider value={{ name, slug, orgExists, ...branding }}>
         {children}
       </BrandingProvider>
     </>

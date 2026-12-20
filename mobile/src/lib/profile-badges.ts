@@ -1,5 +1,4 @@
 import type { MyCheckIn, MyMembership, Organization } from '@/lib/supabase';
-import { membershipThreshold } from '@/lib/org-display';
 import { getTerm, termBounds, type Term } from '@/lib/terms';
 
 // One org you belong to and how many of its meetings you checked in to that semester.
@@ -39,7 +38,7 @@ export function semesterProfile(
 
   const badges = orgs
     .flatMap((entry) => {
-      const threshold = membershipThreshold(entry.org.slug);
+      const threshold = entry.org.membership_threshold;
       return threshold === null ? [] : [{ ...entry, threshold, earned: entry.count >= threshold }];
     })
     .sort((a, b) => Number(b.earned) - Number(a.earned) || byCountThenName(a, b));

@@ -2,11 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import NotFound from "@/app/not-found";
 import { useUser } from "@clerk/nextjs";
 import { createClient } from "../utils/supabase/client";
 import { useBranding } from "@/app/components/BrandingProvider";
 import Link from "next/link";
-import { membershipThreshold } from "@/lib/membership";
 import {
   Eyebrow,
   Identity,
@@ -19,6 +19,7 @@ interface Organization {
   id: string;
   name: string;
   slug: string;
+  membership_threshold: number | null;
 }
 
 export default function OrgPage({
@@ -31,14 +32,12 @@ export default function OrgPage({
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [attendanceCount, setAttendanceCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [orgNotFound, setOrgNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const router = useRouter();
   const supabase = createClient();
   const { logo } = useBranding();
-  // null for orgs with no attendance-based membership gate -- the progress bar
-  // is skipped entirely in that case rather than showing a meaningless 0 target.
-  const threshold = membershipThreshold(orgSlug);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -49,11 +48,14 @@ export default function OrgPage({
         return;
       }
 
+      setOrgNotFound(false);
+      setError(null);
+
       const { data: org, error: orgError } = await supabase
         .from("organizations")
-        .select("id, name, slug")
+        .select("id, name, slug, membership_threshold")
         .eq("slug", orgSlug)
-        .single();
+        .maybeSingle();
 
       // Distinguish "no such club" from "the query failed". Collapsing both
       // into "Club does not exist" hides auth/permission errors -- an invalid
@@ -67,7 +69,7 @@ export default function OrgPage({
       }
 
       if (!org) {
-        setError("Club does not exist");
+        setOrgNotFound(true);
         setLoading(false);
         return;
       }
@@ -104,22 +106,30 @@ export default function OrgPage({
     );
   }
 
+  if (orgNotFound) {
+    return <NotFound />;
+  }
+
   if (error || !organization) {
     return (
       <div className="mx-auto flex min-h-[calc(100dvh-var(--org-nav-h))] w-full max-w-md flex-col justify-center px-5 py-8">
         <div className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-6">
-          <Eyebrow>Org not found</Eyebrow>
+          <Eyebrow>Couldn&apos;t load club</Eyebrow>
           <p className="m-0 text-[17px] font-bold text-ink">
-            No org at /{orgSlug}
+            Something went wrong loading /{orgSlug}
           </p>
           <p className="m-0 text-[13.5px] leading-relaxed text-ink-muted">
-            {error ?? "Check the link or scan the QR again."}
+            {error ?? "Check your connection and try again."}
           </p>
         </div>
       </div>
     );
   }
 
+  // organizations.membership_threshold. NULL for orgs with no attendance-based
+  // membership gate. The progress bar is skipped entirely in that case
+  // rather than showing a meaningless 0 target.
+  const threshold = organization.membership_threshold;
   const isMember = threshold !== null && attendanceCount >= threshold;
 
   return (
@@ -166,8 +176,7 @@ export default function OrgPage({
         <Eyebrow>Your attendance</Eyebrow>
 
         {/* Progress toward membership, when the org actually has a threshold.
-            membershipThreshold returns null for unconfigured orgs -- those get
-            the plain count and nothing else. */}
+            Orgs with a NULL threshold get the plain count and nothing else. */}
         {threshold !== null ? (
           <div className="flex flex-col gap-2.5 rounded-card border border-line p-5">
             <p className="m-0 text-base font-bold text-ink">

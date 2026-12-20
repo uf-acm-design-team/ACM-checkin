@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
 import { guestCheckIn } from "./guest-actions";
 import { verifyGeoLock, type GeoFailure } from "./geolock";
@@ -45,7 +45,6 @@ import {
   NeedsProfileState,
   NetworkErrorState,
   NoActiveMeetingState,
-  OrgNotFoundState,
   SuccessState,
   TooFarState,
 } from "@/components/checkin/states";
@@ -615,7 +614,7 @@ export default function CheckinPage({
 
   if (!isLoaded || view.kind === "loading") return <LoadingState />;
 
-  if (view.kind === "org_not_found") return <OrgNotFoundState slug={orgSlug} />;
+  if (view.kind === "org_not_found") notFound();
 
   if (view.kind === "network_error")
     return (
@@ -768,9 +767,10 @@ export default function CheckinPage({
       badge={<Chip>Conditional</Chip>}
       error={
         passwordError
-          ? // Both server checks compare exactly, so don't promise otherwise,
-            // and there is no attempt cap to count down to.
-            `That's not the password for this meeting. It's on the slide at the front of the room — check capital letters.${
+          ? // Both server checks ignore case and stray spaces, so there's
+            // nothing to tell people about capitals. There's also no attempt
+            // cap to count down to.
+            `That's not the password for this meeting. It's on the slide at the front of the room.${
               passwordAttempts > 1 ? ` Attempt ${passwordAttempts}.` : ""
             }`
           : null

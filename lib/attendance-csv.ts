@@ -4,6 +4,7 @@
 // Responses tab produce byte-identical files rather than drifting apart.
 
 import { formatAnswer, type AnswerMap, type FormSchema } from "./form-schema";
+import type { AttendanceRecord, RetentionRecord } from "./analytics-data";
 
 export type AttendanceRow = {
   first_name: string;
@@ -84,4 +85,56 @@ export function downloadCsv(csv: string, filename: string): void {
 export function attendanceFilename(meetingTitle: string): string {
   const base = meetingTitle.trim().replace(/[^\w\s-]/g, "").replace(/\s+/g, "_");
   return `${base || "meeting"}_attendance.csv`;
+}
+
+/**
+ * Build a CSV containing meeting-level analytics for the selected date range.
+ * Attendance and retention records are matched by meeting ID.
+ */
+export function buildAnalyticsCsv(
+  attendance: AttendanceRecord[],
+  retention: RetentionRecord[],
+): string {
+  const header = [
+    "Meeting",
+    "Date",
+    "Total",
+    "Members",
+    "Guests",
+    "New",
+    "Returning",
+  ];
+
+  const retentionByMeeting = new Map(
+    retention.map((record) => [record.meeting_id, record]),
+  );
+
+  const body = [...attendance]
+    .sort(
+      (a, b) =>
+        new Date(a.start_time).getTime() -
+        new Date(b.start_time).getTime(),
+    )
+    .map((record) => {
+      const retentionRecord = retentionByMeeting.get(record.meeting_id);
+
+      return [
+        record.title,
+        new Date(record.start_time).toLocaleDateString("en-CA", {
+          timeZone: "America/New_York",
+        }),
+        String(record.total),
+        String(record.members),
+        String(record.guests),
+        String(retentionRecord?.first_time ?? ""),
+        String(retentionRecord?.returning ?? ""),
+      ];
+    });
+
+  return [header, ...body].map(escapeCsvRow).join("\n");
+}
+
+/** Filename for an analytics export covering the selected date range. */
+export function analyticsFilename(from: string, to: string): string {
+  return `analytics_attendance_${from}_to_${to}.csv`;
 }

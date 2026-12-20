@@ -215,7 +215,8 @@ Leaving out an optional field and sending it as `null` mean the same thing.
   meeting. Nothing new was written, but it still counts as a success.
 - `membership` is the caller's progress toward membership after this check-in.
   It's sent only for a new check-in (not `alreadyCheckedIn`), and only for orgs
-  with an attendance threshold (see `_shared/membership.ts`).
+  with an attendance threshold (`organizations.membership_threshold` is not
+  NULL). `threshold` is that column's value.
 
 Errors are `{ "ok": false, "code": "…", "error": "…" }`, plus the extra
 field shown for some codes. Branch on `code`.

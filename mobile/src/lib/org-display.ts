@@ -1,4 +1,4 @@
-import { membershipThreshold as sharedThreshold, resolveMembership } from '@shared/membership';
+import { resolveMembership } from '@shared/membership';
 
 import type { Json } from '@/lib/supabase';
 import { ORG_TIME_ZONE } from '@/lib/terms';
@@ -20,12 +20,6 @@ export function tint(hex: string, opacity: number): string {
   return `${full}${alpha}`;
 }
 
-// The check-ins an org asks for before you count as a member. Every org has
-// one (the shared rule); null only when there's no slug to look up.
-export function membershipThreshold(slug: string | null): number | null {
-  return slug ? sharedThreshold(slug) : null;
-}
-
 export type MembershipProgress = {
   threshold: number | null;
   attended: number;
@@ -33,15 +27,15 @@ export type MembershipProgress = {
   isMember: boolean;
 };
 
+// `threshold` is the org's organizations.membership_threshold: the check-ins
+// it asks for before you count as a member, or null when it has no
+// attendance-based membership. Same shared rule web and the Edge Function use.
 export function membershipProgress(
-  slug: string | null,
+  threshold: number | null,
   attended: number,
   status: string | null,
 ): MembershipProgress {
-  // No slug means no org to look up, so no threshold. The shared rules give
-  // every slug (even an empty one) the default, so check before asking them.
-  if (!slug) return { threshold: null, attended, remaining: 0, isMember: status === 'active' };
-  const { threshold, isMember, remaining } = resolveMembership(null, status, attended, slug);
+  const { isMember, remaining } = resolveMembership(null, status, attended, threshold);
   return { threshold, attended, remaining, isMember };
 }
 

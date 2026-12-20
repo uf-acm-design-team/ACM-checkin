@@ -57,6 +57,15 @@ const option = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 
+if (flag("--help") || flag("-h")) {
+  console.log(`Usage: npm run demo:mobile [-- options]
+
+  --direct                  phone on the same Wi-Fi as this computer, no tunnels
+  --org <slug>              org to open a meeting for (default: acm)
+  --functions-from <dir>    serve the edge functions from another checkout`);
+  process.exit(0);
+}
+
 const DIRECT = flag("--direct");
 const ORG_SLUG = option("--org", "acm");
 const FUNCTIONS_DIR = resolve(ROOT, option("--functions-from", "."));

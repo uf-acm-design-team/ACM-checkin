@@ -218,11 +218,30 @@ npm test
 
 ✅ All three should finish **without errors**. If one fails, read the message: it names the file and line to fix.
 
+GitHub also runs a few checks that are slower or rarely fail, so you don't need them every time:
+
+| Check | What it catches | Run it yourself |
+| --- | --- | --- |
+| Expo package versions | an `expo-*` or React Native package that doesn't match our SDK | `npx expo install --check` |
+| Expo doctor | app config, Metro config and peer dependency problems | `npx expo-doctor` |
+| Build (iOS + Android) | a missing file or asset, or an import Metro can't bundle, which typecheck doesn't see | `npx expo export --platform ios --platform android` |
+| Helper scripts | `npm run upgrade:sdk` or `npm run demo:mobile` crashing on start | `node scripts/upgrade-expo-sdk.mjs --dry-run` |
+
+On GitHub the package check compares against the versions our installed `expo` expects, so a new Expo release never turns your PR red. On your computer, `npx expo install --check` asks Expo for the newest patches and may list some; that's fine, the weekly PR below picks them up.
+
 ## Upgrading the Expo SDK
 
-Expo Go only opens apps built for **its own** SDK, and the App Store / Google Play update it to each new SDK a few weeks after Expo releases it. When that happens, nobody's phone can open the app until it's upgraded. A GitHub check runs every Monday and opens an issue ("Upgrade the mobile app to Expo SDK N") as soon as a new SDK is out, so one person can upgrade before it bites.
+Expo Go only opens apps built for **its own** SDK, and the App Store / Google Play update it to each new SDK a few weeks after Expo releases it. When that happens, nobody's phone can open the app until it's upgraded.
 
-**One person upgrades**, on a new branch from `main`, in the `mobile` folder:
+A GitHub check runs every Monday. As soon as a new SDK is out, it runs the upgrade below itself and opens a PR, **"chore(mobile): upgrade to Expo SDK N"**, that says what still fails. One person then:
+
+1. Checks out that branch and fixes anything listed as **still failing** (push to the branch; the check won't touch the PR again).
+2. Updates Expo Go on a phone, runs the app from the branch, and tries sign-in, Home and the Check in tab.
+3. Merges it.
+
+If the automatic upgrade crashes partway, or GitHub Actions isn't allowed to open PRs, you get an issue ("Upgrade the mobile app to Expo SDK N") instead, with the log or a link to open the PR.
+
+**To upgrade by hand**, on a new branch from `main`, in the `mobile` folder:
 
 ```bash
 npm run upgrade:sdk
@@ -237,6 +256,12 @@ Then:
 3. Open a PR with the changes. Other open mobile PRs will need to rebase, since `package-lock.json` changes a lot.
 
 **Everyone else**, after it merges: pull `main`, run `npm ci` in `mobile`, and update Expo Go.
+
+### New patches for our SDK
+
+Expo also ships patch releases for the current SDK (e.g. `expo` 58.0.26 → 58.1.0) every week or two. You don't need to do anything for these: the same Monday check runs `npx expo install --fix` and opens (or updates) one PR, **"chore(mobile): update Expo packages to the latest SDK patches"**, with a table of what changed, and starts Mobile CI on it. When CI passes, review and merge it, then run `npm ci` in `mobile`.
+
+If the repo doesn't allow GitHub Actions to open PRs, it opens an issue with a one-click link to open the PR instead. To do it by hand, run `npm run upgrade:sdk -- 58` in `mobile` (replace 58 with the SDK in `package.json`). On the SDK we already use, it runs `expo install --fix` and the checks without changing SDKs. Commit `package.json` and `package-lock.json`; after it merges, everyone runs `npm ci` in `mobile`. No Expo Go update is needed.
 
 ---
 
@@ -333,6 +358,7 @@ Find the message you're seeing:
 | **"Could not connect"** right away, no % | The server isn't running (Part B, Step 2), or you tapped the "Development servers" list instead of scanning the QR code. |
 | **"Could not connect"** keeps happening even though the server is running | The tunnel has gone stale (common after it's been running for hours). Stop the server (Ctrl + C), start it again, delete the old entries under **Recently opened** in Expo Go, and scan the **new** QR code. The address may change (e.g. `-8081` → `-8082`). |
 | iPhone: **"You're signed in to Expo CLI as … and to Expo Go as …"** | The phone and the computer running the server use different Expo accounts. Run the server on your own laptop with your own account (see the iPhone rule in Part A, Step 3). |
+| **Sign-in asks for a code on a new phone** | Expected. Clerk's Device Trust wants an emailed code the first time an account signs in with a password on a phone it hasn't seen. Enter the 6-digit code from the email (check junk). Signing in with Google or "Email me a code instead" skips it. |
 | **Onboarding:** "Couldn't reach the server" when tapping Continue | The phone can't reach your laptop's database. Use `npx expo start` on the same Wi-Fi (or your hotspot), or in tunnel mode give the database its own tunnel (Part B, Step 2, *Tunnel mode*). Make sure `npx supabase start` and `npm run dev:functions` are running. |
 | **Onboarding:** "Onboarding isn't available right now (error 404)" or another number | The app reached Supabase, but not the `onboard-attendee` function. Run `npm run dev:functions` in the main folder and leave it open. |
 | Expo Go says the project is **incompatible** / wrong SDK | Update Expo Go from the App Store or Google Play. If Expo Go is already up to date, it has moved to a newer SDK than the app (the app's SDK is the major version of `expo` in `package.json`), and the app needs upgrading: see [Upgrading the Expo SDK](#upgrading-the-expo-sdk). |

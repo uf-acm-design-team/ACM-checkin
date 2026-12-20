@@ -174,7 +174,7 @@ export default function OrgHistoryScreen() {
           status: 'ready',
           orgName: org.name ?? org.slug ?? 'Organization',
           accent: orgAccent(org.branding) ?? colors.accent,
-          progress: membershipProgress(org.slug, home?.attended ?? 0, home?.status ?? null),
+          progress: membershipProgress(org.membership_threshold, home?.attended ?? 0, home?.status ?? null),
           meetings,
           live,
         };
