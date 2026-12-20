@@ -14,7 +14,7 @@ export function OrgCard({ org, role, status, attended, nextMeeting, checkedInTod
   const slug = org.slug;
   const name = org.name ?? slug ?? 'Organization';
   const accent = orgAccent(org.branding) ?? colors.accent;
-  const progress = membershipProgress(org.slug, attended, status);
+  const progress = membershipProgress(org.membership_threshold, attended, status);
   const showProgress = progress.isMember || progress.threshold !== null;
   const fillRatio = progress.isMember || progress.threshold === null ? 1 : Math.min(attended / progress.threshold, 1);
   const checkIns = `${attended} ${attended === 1 ? 'check-in' : 'check-ins'}`;

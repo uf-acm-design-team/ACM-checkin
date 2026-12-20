@@ -238,6 +238,16 @@ Then:
 
 **Everyone else**, after it merges: pull `main`, run `npm ci` in `mobile`, and update Expo Go.
 
+### When Mobile CI says "Found outdated dependencies"
+
+Expo also publishes patch releases for the SDK we're already on (e.g. `expo` 58.0.26 → 58.1.0). Mobile CI's `expo install --check` step compares against Expo's live list of expected versions, so it starts failing with *Found outdated dependencies* even though no code changed. Same command, in the `mobile` folder:
+
+```bash
+npm run upgrade:sdk
+```
+
+On the SDK we're already on, it runs `expo install --fix` to move each listed package to the expected version, then the same checks. Commit `package.json` and `package-lock.json`; after it merges, everyone runs `npm ci` in `mobile`. No Expo Go update is needed.
+
 ---
 
 ## Part D: How the code is organized
@@ -333,6 +343,7 @@ Find the message you're seeing:
 | **"Could not connect"** right away, no % | The server isn't running (Part B, Step 2), or you tapped the "Development servers" list instead of scanning the QR code. |
 | **"Could not connect"** keeps happening even though the server is running | The tunnel has gone stale (common after it's been running for hours). Stop the server (Ctrl + C), start it again, delete the old entries under **Recently opened** in Expo Go, and scan the **new** QR code. The address may change (e.g. `-8081` → `-8082`). |
 | iPhone: **"You're signed in to Expo CLI as … and to Expo Go as …"** | The phone and the computer running the server use different Expo accounts. Run the server on your own laptop with your own account (see the iPhone rule in Part A, Step 3). |
+| **Sign-in asks for a code on a new phone** | Expected. Clerk's Device Trust wants an emailed code the first time an account signs in with a password on a phone it hasn't seen. Enter the 6-digit code from the email (check junk). Signing in with Google or "Email me a code instead" skips it. |
 | **Onboarding:** "Couldn't reach the server" when tapping Continue | The phone can't reach your laptop's database. Use `npx expo start` on the same Wi-Fi (or your hotspot), or in tunnel mode give the database its own tunnel (Part B, Step 2, *Tunnel mode*). Make sure `npx supabase start` and `npm run dev:functions` are running. |
 | **Onboarding:** "Onboarding isn't available right now (error 404)" or another number | The app reached Supabase, but not the `onboard-attendee` function. Run `npm run dev:functions` in the main folder and leave it open. |
 | Expo Go says the project is **incompatible** / wrong SDK | Update Expo Go from the App Store or Google Play. If Expo Go is already up to date, it has moved to a newer SDK than the app (the app's SDK is the major version of `expo` in `package.json`), and the app needs upgrading: see [Upgrading the Expo SDK](#upgrading-the-expo-sdk). |

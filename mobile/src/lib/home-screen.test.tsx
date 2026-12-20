@@ -33,7 +33,7 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 const acm: HomeOrg = {
-  org: { id: 'org-acm', slug: 'acm', name: 'ACM', branding: null, created_at: '2026-10-01T00:00:00Z' },
+  org: { id: 'org-acm', slug: 'acm', name: 'ACM', branding: null, membership_threshold: 3, created_at: '2026-10-01T00:00:00Z' },
   role: 'officer',
   status: 'pending',
   attended: 2,

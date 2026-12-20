@@ -257,6 +257,7 @@ export type Database = {
           branding: Json | null
           created_at: string
           id: string
+          membership_threshold: number | null
           name: string | null
           slug: string | null
         }
@@ -264,6 +265,7 @@ export type Database = {
           branding?: Json | null
           created_at?: string
           id?: string
+          membership_threshold?: number | null
           name?: string | null
           slug?: string | null
         }
@@ -271,6 +273,7 @@ export type Database = {
           branding?: Json | null
           created_at?: string
           id?: string
+          membership_threshold?: number | null
           name?: string | null
           slug?: string | null
         }
@@ -375,6 +378,10 @@ export type Database = {
       set_member_role: {
         Args: { p_new_role: string; p_org_id: string; p_target_user_id: string }
         Returns: undefined
+      }
+      set_org_membership_threshold: {
+        Args: { p_org_id: string; p_threshold: number }
+        Returns: number
       }
       transfer_org_ownership: {
         Args: { p_new_owner_user_id: string; p_org_id: string }

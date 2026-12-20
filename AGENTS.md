@@ -144,7 +144,10 @@ npm run gen:types           # regenerate database.types.ts from the local DB
 Migrations only. Never edit schema in the cloud dashboard. Test each one with
 `npx supabase db reset`. Lead developers run `supabase db push` after merge.
 After a schema change, regenerate the mobile types (`npm run gen:types` in
-`mobile/`).
+`mobile/`). Never edit or rename a migration that has already merged; write a
+new one. DB CI (`.github/workflows/db.yml`) replays every migration, lints,
+and runs the pgTAP tests on PRs that touch `supabase/`. Full workflow:
+[docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 
 ### Web vs mobile are separate projects
 
@@ -235,8 +238,11 @@ Two related behaviours to keep in mind:
   enforced on either side, because there's nothing to measure against.
 - The reported `accuracy` is passed along but does not widen the radius.
 
-### The meeting editor still writes from the browser
+### The server action enforces meeting validation
 
-`admin-dashboard/meetings/[meetingId]/page.tsx` saves with the browser client,
-not a server action. It runs `validateMeetingDraft` before the update and RLS
-limits it to officers, but the validation runs client-side only.
+The meeting editor saves through the `updateMeeting` server action
+(`admin-dashboard/actions.ts`), which runs `validateMeetingDraft` on the server.
+The database has no CHECK constraints on `latitude`, `longitude`,
+`radius_meters`, or end time after start time, and RLS lets officers update
+`meetings` directly, so the SQL editor or a direct API call can still store
+values the action would reject.
