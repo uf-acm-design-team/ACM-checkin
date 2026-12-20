@@ -19,6 +19,7 @@ import {
   Spinner,
 } from "@/components/ui/primitives";
 import BrandingTab from "./branding-tab";
+import MembershipThresholdCard from "./membership-threshold-card";
 import QRCodeTab from "./qr-code-tab";
 import AnalyticsTab, { clearAnalyticsParams } from "./analytics-tab";
 import {
@@ -58,6 +59,7 @@ interface Organization {
   name: string;
   slug: string;
   branding: unknown;
+  membership_threshold: number | null;
 }
 
 interface Meeting {
@@ -154,7 +156,7 @@ const TABS = [
   { key: "members", label: "Members" },
   { key: "qr-code", label: "QR Code" },
   { key: "audit-log", label: "Audit Log" },
-  { key: "branding", label: "Branding" },
+  { key: "branding", label: "Club settings" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -253,7 +255,7 @@ export default function AdminDashboard({
     const fetchOrganization = async () => {
       const { data, error } = await supabase
         .from("organizations")
-        .select("id, name, slug, branding")
+        .select("id, name, slug, branding, membership_threshold")
         .eq("slug", orgSlug)
         .single();
 
@@ -388,11 +390,11 @@ export default function AdminDashboard({
     if (!organization) return;
     setMembersLoading(true);
     try {
-      setMembers(await fetchOrgMembers(supabase, organization.id, orgSlug));
+      setMembers(await fetchOrgMembers(supabase, organization.id, organization.membership_threshold));
     } finally {
       setMembersLoading(false);
     }
-  }, [organization, orgSlug, supabase]);
+  }, [organization, supabase]);
 
   useEffect(() => {
     if (!organization) return;
@@ -1477,7 +1479,7 @@ export default function AdminDashboard({
           {activeTab === "members" && (
             <MembersTab
               orgId={organization.id}
-              orgSlug={orgSlug}
+              membershipThreshold={organization.membership_threshold}
               membershipRole={membershipRole}
               isGlobalAdmin={isGlobalAdmin}
               meetings={meetings}
@@ -1501,13 +1503,22 @@ export default function AdminDashboard({
 
           {/* BRANDING */}
           {activeTab === "branding" && canManageOrg && (
-            <BrandingTab
-              orgId={organization.id}
-              branding={resolveBranding(organization.branding)}
-              onSaved={(next) =>
-                setOrganization((prev) => (prev ? { ...prev, branding: next } : prev))
-              }
-            />
+            <div className="space-y-6">
+              <MembershipThresholdCard
+                orgSlug={organization.slug}
+                threshold={organization.membership_threshold}
+                onSaved={(next) =>
+                  setOrganization((prev) => (prev ? { ...prev, membership_threshold: next } : prev))
+                }
+              />
+              <BrandingTab
+                orgId={organization.id}
+                branding={resolveBranding(organization.branding)}
+                onSaved={(next) =>
+                  setOrganization((prev) => (prev ? { ...prev, branding: next } : prev))
+                }
+              />
+            </div>
           )}
         </main>
       </div>

@@ -238,6 +238,16 @@ Then:
 
 **Everyone else**, after it merges: pull `main`, run `npm ci` in `mobile`, and update Expo Go.
 
+### When Mobile CI says "Found outdated dependencies"
+
+Expo also publishes patch releases for the SDK we're already on (e.g. `expo` 58.0.26 → 58.1.0). Mobile CI's `expo install --check` step compares against Expo's live list of expected versions, so it starts failing with *Found outdated dependencies* even though no code changed. Same command, in the `mobile` folder:
+
+```bash
+npm run upgrade:sdk
+```
+
+On the SDK we're already on, it runs `expo install --fix` to move each listed package to the expected version, then the same checks. Commit `package.json` and `package-lock.json`; after it merges, everyone runs `npm ci` in `mobile`. No Expo Go update is needed.
+
 ---
 
 ## Part D: How the code is organized

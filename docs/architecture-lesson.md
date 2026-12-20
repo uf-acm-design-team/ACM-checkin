@@ -126,7 +126,11 @@ Use the SQL helpers instead of writing the join by hand:
   attendance against the club's threshold. This includes guests, who can never
   have a `memberships` row.
 
-Thresholds are currently hardcoded in `lib/membership.ts`.
+Each club's threshold is stored in `organizations.membership_threshold`
+(NULL = no attendance-based membership). Owners and co-owners change it from
+the admin dashboard's Club settings tab, through the
+`set_org_membership_threshold` RPC, which also writes the audit log. The rule
+that applies it is `resolveMembership()` in `supabase/functions/_shared/membership.ts`.
 
 ---
 
@@ -278,7 +282,6 @@ A denied query returns **an empty result, not an error.**
 - **Guest rate limit is in memory** — per server instance, resets on deploy.
 - **Officer meeting edits happen in the browser** — no server step for cache
   refresh or server-side validation.
-- **Membership thresholds are hardcoded** rather than stored per club.
 - **The anon key hasn't been rotated** since RLS was enabled.
 
 ---

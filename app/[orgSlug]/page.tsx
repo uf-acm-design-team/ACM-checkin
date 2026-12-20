@@ -6,7 +6,6 @@ import { useUser } from "@clerk/nextjs";
 import { createClient } from "../utils/supabase/client";
 import { useBranding } from "@/app/components/BrandingProvider";
 import Link from "next/link";
-import { membershipThreshold } from "@/lib/membership";
 import {
   Eyebrow,
   Identity,
@@ -19,6 +18,7 @@ interface Organization {
   id: string;
   name: string;
   slug: string;
+  membership_threshold: number | null;
 }
 
 export default function OrgPage({
@@ -36,9 +36,6 @@ export default function OrgPage({
   const router = useRouter();
   const supabase = createClient();
   const { logo } = useBranding();
-  // null for orgs with no attendance-based membership gate -- the progress bar
-  // is skipped entirely in that case rather than showing a meaningless 0 target.
-  const threshold = membershipThreshold(orgSlug);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -51,7 +48,7 @@ export default function OrgPage({
 
       const { data: org, error: orgError } = await supabase
         .from("organizations")
-        .select("id, name, slug")
+        .select("id, name, slug, membership_threshold")
         .eq("slug", orgSlug)
         .single();
 
@@ -120,6 +117,10 @@ export default function OrgPage({
     );
   }
 
+  // organizations.membership_threshold. NULL for orgs with no attendance-based
+  // membership gate. The progress bar is skipped entirely in that case
+  // rather than showing a meaningless 0 target.
+  const threshold = organization.membership_threshold;
   const isMember = threshold !== null && attendanceCount >= threshold;
 
   return (
@@ -166,8 +167,7 @@ export default function OrgPage({
         <Eyebrow>Your attendance</Eyebrow>
 
         {/* Progress toward membership, when the org actually has a threshold.
-            membershipThreshold returns null for unconfigured orgs -- those get
-            the plain count and nothing else. */}
+            Orgs with a NULL threshold get the plain count and nothing else. */}
         {threshold !== null ? (
           <div className="flex flex-col gap-2.5 rounded-card border border-line p-5">
             <p className="m-0 text-base font-bold text-ink">

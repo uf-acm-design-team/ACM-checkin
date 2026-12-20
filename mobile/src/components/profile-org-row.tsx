@@ -83,7 +83,7 @@ function Details({
 }) {
   const supabase = useSupabase();
   const org = membership.organization;
-  const progress = membershipProgress(org.slug, activity.allTime, membership.status);
+  const progress = membershipProgress(org.membership_threshold, activity.allTime, membership.status);
   const [next, setNext] = useState<Next>({ status: 'loading' });
 
   // The next meeting isn't part of the profile load, so fetch it when the row opens.
