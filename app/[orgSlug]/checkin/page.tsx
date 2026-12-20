@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
-import { useRouter } from "next/navigation";
+import { notFound, useRouter } from "next/navigation";
 import { createClient } from "../../utils/supabase/client";
 import { guestCheckIn } from "./guest-actions";
 import { verifyGeoLock, type GeoFailure } from "./geolock";
@@ -45,7 +45,6 @@ import {
   NeedsProfileState,
   NetworkErrorState,
   NoActiveMeetingState,
-  OrgNotFoundState,
   SuccessState,
   TooFarState,
 } from "@/components/checkin/states";
@@ -615,7 +614,7 @@ export default function CheckinPage({
 
   if (!isLoaded || view.kind === "loading") return <LoadingState />;
 
-  if (view.kind === "org_not_found") return <OrgNotFoundState slug={orgSlug} />;
+  if (view.kind === "org_not_found") notFound();
 
   if (view.kind === "network_error")
     return (

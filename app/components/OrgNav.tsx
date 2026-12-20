@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 type NavTab = { href: string; label: string };
 
 export default function OrgNav() {
-  const { name, slug, logo } = useBranding();
+  const { name, slug, logo, orgExists = true } = useBranding();
   const { user, isLoaded } = useUser();
   const pathname = usePathname();
   const supabase = createClient();
@@ -38,7 +38,7 @@ export default function OrgNav() {
   const [isGlobalAdmin, setIsGlobalAdmin] = useState(false);
 
   useEffect(() => {
-    if (!isLoaded || !user) return;
+    if (!isLoaded || !user || !orgExists) return;
 
     let cancelled = false;
 
@@ -85,7 +85,10 @@ export default function OrgNav() {
     return () => {
       cancelled = true;
     };
-  }, [isLoaded, user, slug, supabase]);
+  }, [isLoaded, user, slug, supabase, orgExists]);
+
+  // Do not render club navigation when the org slug does not exist (e.g. 404).
+  if (!orgExists) return null;
 
   // The admin dashboard owns its own chrome -- render nothing there.
   if (pathname?.startsWith(`/${slug}/admin-dashboard`)) return null;

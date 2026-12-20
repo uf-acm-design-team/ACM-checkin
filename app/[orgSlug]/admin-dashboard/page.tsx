@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { notFound, useRouter, useSearchParams } from "next/navigation";
 import { useUser } from "@clerk/nextjs";
 import { createClient } from "../../utils/supabase/client";
 import { useBranding } from "@/app/components/BrandingProvider";
@@ -188,6 +188,7 @@ export default function AdminDashboard({
 
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [loading, setLoading] = useState(true);
+  const [orgNotFound, setOrgNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Only Analytics is deep-linkable (?tab=analytics).
   const [activeTab, setActiveTab] = useState<TabKey>(() =>
@@ -243,14 +244,23 @@ export default function AdminDashboard({
     if (!isLoaded || !user || !adminCheckFinished) return;
 
     const fetchOrganization = async () => {
+      setOrgNotFound(false);
+      setError(null);
+
       const { data, error } = await supabase
         .from("organizations")
         .select("id, name, slug, branding, membership_threshold")
         .eq("slug", orgSlug)
-        .single();
+        .maybeSingle();
 
-      if (error || !data) {
-        setError("Organization not found");
+      if (error) {
+        setError(`Couldn't load this organization: ${error.message}`);
+        setLoading(false);
+        return;
+      }
+
+      if (!data) {
+        setOrgNotFound(true);
         setLoading(false);
         return;
       }
@@ -835,6 +845,10 @@ export default function AdminDashboard({
         <span className="text-sm text-ink-faint">Loading…</span>
       </div>
     );
+  }
+
+  if (orgNotFound) {
+    notFound();
   }
 
   if (error || !organization) {

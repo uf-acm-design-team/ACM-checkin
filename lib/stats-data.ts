@@ -60,11 +60,12 @@ export async function getMemberStats(orgSlug: string): Promise<MemberStats> {
   const { userId } = await auth();
   const supabase = createServiceSupabaseClient();
 
-  const { data: org } = await supabase
+  const { data: org, error: orgError } = await supabase
     .from("organizations")
     .select("id, name, slug, membership_threshold")
     .eq("slug", orgSlug)
-    .single();
+    .maybeSingle();
+  if (orgError) throw new Error(`ORG_LOOKUP_FAILED: ${orgError.message}`);
   if (!org) throw new Error("ORG_NOT_FOUND");
 
   let attendeeId: string | null = null;
