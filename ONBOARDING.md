@@ -144,7 +144,7 @@ You don't have to stop Supabase between sessions, but doing so frees up memory.
 
 ## 8. Database changes — migrations
 
-**Never edit schema by clicking around in the cloud Supabase dashboard.** Every schema change goes through a migration file checked into git. This keeps all three teams in sync.
+**Never edit schema by clicking around in the cloud Supabase dashboard.** Every schema change goes through a migration file checked into git. This keeps all three teams in sync. The full workflow, including what CI checks and how to fix history drift, is in [docs/MIGRATIONS.md](docs/MIGRATIONS.md).
 
 ### Creating a new migration
 
@@ -168,14 +168,11 @@ CREATE TABLE events (
 
 ```bash
 npx supabase db reset
-```
-### add your test file under public/supabase/tests
-
-```bash
-npx supabase test db
+npx supabase db lint --level warning
+npx supabase test db      # runs the pgTAP tests in supabase/tests/
 ```
 
-This wipes your local DB and replays **every** migration from scratch. If your new migration is broken, you'll find out immediately. **Anything not in a migration file will be lost** — never store data in local Supabase you can't recreate.
+`db reset` wipes your local DB and replays **every** migration from scratch. If your new migration is broken, you'll find out immediately. **Anything not in a migration file will be lost** — never store data in local Supabase you can't recreate.
 
 ### Sharing it with the team
 

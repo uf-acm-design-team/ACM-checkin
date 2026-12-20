@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { CodeStep } from '@/components/auth/code-step';
-import { finishSignIn } from '@/components/auth/finish';
+import { finishSignIn, needsEmailSecondFactor } from '@/components/auth/finish';
 import { GoogleButton } from '@/components/auth/google-button';
 import { useFormAction } from '@/components/auth/use-form-action';
 import { Button } from '@/components/button';
@@ -14,11 +14,14 @@ import { clerkErrorMessage } from '@/lib/clerk-errors';
  * Sign in with email + password (like web), Continue with Google, or an
  * emailed code. The code option stays because accounts created with Google
  * have no password, and Clerk still allows email codes for sign-in.
+ *
+ * On a phone Clerk hasn't seen before, a correct password isn't enough:
+ * Device Trust emails a code to confirm it's really the user ('trust' mode).
  */
 export default function SignInScreen() {
   const { signIn } = useSignIn();
   const { loading, error, setError, run } = useFormAction();
-  const [mode, setMode] = useState<'password' | 'code'>('password');
+  const [mode, setMode] = useState<'password' | 'code' | 'trust'>('password');
   const [codeSent, setCodeSent] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +29,29 @@ export default function SignInScreen() {
   const signInWithPassword = () =>
     run(async () => {
       const result = await signIn.password({ emailAddress: email.trim(), password });
-      return result.error ? clerkErrorMessage(result.error) : finishSignIn(signIn);
+      return result.error ? clerkErrorMessage(result.error) : afterFirstFactor();
+    });
+
+  // Password (or code) accepted. A new device still needs the emailed code
+  // before Clerk will finish; otherwise activate the session now.
+  async function afterFirstFactor(): Promise<string | null> {
+    if (!needsEmailSecondFactor(signIn)) return finishSignIn(signIn);
+    const sent = await signIn.mfa.sendEmailCode();
+    if (sent.error) return clerkErrorMessage(sent.error);
+    setMode('trust');
+    return null;
+  }
+
+  const resendTrustCode = () =>
+    run(async () => {
+      const sent = await signIn.mfa.sendEmailCode();
+      return sent.error ? clerkErrorMessage(sent.error) : null;
+    });
+
+  const verifyTrustCode = (code: string) =>
+    run(async () => {
+      const verified = await signIn.mfa.verifyEmailCode({ code });
+      return verified.error ? clerkErrorMessage(verified.error) : finishSignIn(signIn);
     });
 
   const sendCode = () =>
@@ -42,7 +67,8 @@ export default function SignInScreen() {
   const verifyCode = (code: string) =>
     run(async () => {
       const verified = await signIn.emailCode.verifyCode({ code });
-      return verified.error ? clerkErrorMessage(verified.error) : finishSignIn(signIn);
+      // Device Trust only applies to passwords, but be ready if Clerk asks anyway.
+      return verified.error ? clerkErrorMessage(verified.error) : afterFirstFactor();
     });
 
   function switchMode(next: 'password' | 'code') {
@@ -107,6 +133,19 @@ export default function SignInScreen() {
           onSubmit={verifyCode}
           onResend={sendCode}
           onBack={() => switchMode('code')}
+        />
+      )}
+
+      {mode === 'trust' && (
+        <CodeStep
+          email={email.trim()}
+          intro={`New device: we sent a code to ${email.trim()} to confirm it’s you.`}
+          backLabel="Cancel"
+          loading={loading}
+          error={error}
+          onSubmit={verifyTrustCode}
+          onResend={resendTrustCode}
+          onBack={() => switchMode('password')}
         />
       )}
     </FormScreen>

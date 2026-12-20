@@ -5,11 +5,14 @@ import { FooterText, FormError, TextField, TextLink } from '@/components/form';
 
 /**
  * "Enter the 6-digit code we emailed you" -- used after sign-up (to verify
- * the email) and in forgot-password. `children` renders extra fields under
- * the code (e.g. the new password when resetting).
+ * the email), in forgot-password, and in sign-in (code sign-in, and
+ * confirming a new device). `children` renders extra fields under the code
+ * (e.g. the new password when resetting).
  */
 export function CodeStep({
   email,
+  intro = `We emailed a 6-digit code to ${email}.`,
+  backLabel = 'Use a different email',
   submitLabel = 'Verify',
   canSubmit = true,
   loading,
@@ -20,6 +23,9 @@ export function CodeStep({
   children,
 }: {
   email: string;
+  /** First sentence above the field: why the code was sent. */
+  intro?: string;
+  backLabel?: string;
   submitLabel?: string;
   /** Extra condition for enabling submit, beyond a 6-digit code. */
   canSubmit?: boolean;
@@ -36,8 +42,7 @@ export function CodeStep({
   return (
     <>
       <FooterText>
-        We emailed a 6-digit code to {email}. It expires in 10 minutes. Check your junk folder if
-        you don’t see it.
+        {intro} It expires in 10 minutes. Check your junk folder if you don’t see it.
       </FooterText>
       <TextField
         label="Verification code"
@@ -56,7 +61,7 @@ export function CodeStep({
       <FooterText>
         <TextLink label="Resend code" onPress={onResend} />
         {'   ·   '}
-        <TextLink label="Use a different email" onPress={onBack} />
+        <TextLink label={backLabel} onPress={onBack} />
       </FooterText>
     </>
   );
