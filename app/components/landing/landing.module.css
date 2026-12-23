@@ -1,0 +1,715 @@
+/*
+  Landing page only: flat poster colours and a stretchy display face. Kept out
+  of globals.css so the console and the mobile token parity test are unaffected.
+*/
+.page {
+  --navy: #0b1236;
+  --blue: #4169f6;
+  --powder: #becffe;
+  --ice: #f0f4f9;
+  --periwinkle: #b9bdf9;
+  --lavender: #c6a9fe;
+  --lilac: #ece9fe;
+  --peach: #f0b88f;
+  --paper: #fdfcff;
+  --dot: #c9d3e6;
+  --gutter: clamp(20px, 4vw, 64px);
+
+  background: var(--ice) radial-gradient(var(--dot) 1.1px, transparent 1.4px) 0
+    0 / 26px 26px;
+  color: var(--navy);
+  font-family: var(--font-landing-body), sans-serif;
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.page :is(h1, h2, h3, p, ol, ul, figure, fieldset) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+
+.page :is(h1, h2),
+.clock {
+  font-family: var(--font-landing-display), sans-serif;
+  font-weight: 800;
+  line-height: 0.9;
+  text-transform: uppercase;
+}
+
+.page p {
+  text-wrap: pretty;
+}
+
+.page :is(a, input):focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+
+.fish {
+  display: block;
+  flex: none;
+  width: 44px;
+  aspect-ratio: 776 / 333;
+  background: currentColor;
+  mask: url("/acm-logo.png") center / contain no-repeat;
+}
+
+.button {
+  display: inline-flex;
+  min-height: 56px;
+  align-items: center;
+  padding: 0 26px;
+  background: var(--blue);
+  color: #fff;
+  font-weight: 600;
+  transition: background-color 150ms ease;
+}
+
+.button:hover {
+  background: var(--navy);
+}
+
+/* --- The fifteen seconds -------------------------------------------------- */
+.story {
+  position: relative;
+  background: var(--ice) radial-gradient(var(--dot) 1.1px, transparent 1.4px) 0
+    0 / 26px 26px;
+  transition:
+    background-color 500ms ease,
+    color 500ms ease;
+}
+
+.stage {
+  display: grid;
+  gap: 28px;
+  padding: 0 var(--gutter) 40px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 18px;
+  font-weight: 600;
+}
+
+.header a {
+  padding-block: 10px;
+}
+
+.header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.words {
+  container-type: inline-size;
+}
+
+/* Each line is stretched to the same measure with the font's width axis. */
+.poster {
+  font-size: 19.5cqi;
+}
+
+.poster span {
+  display: block;
+  white-space: nowrap;
+}
+
+.poster span:nth-child(1) {
+  font-stretch: 121.5%;
+}
+
+.poster span:nth-child(2) {
+  font-stretch: 102.5%;
+}
+
+.poster span:nth-child(3) {
+  font-stretch: 76%;
+}
+
+.opening p {
+  max-width: 27em;
+  margin-block: 22px 24px;
+}
+
+.words .steps {
+  display: grid;
+  gap: 32px;
+  margin-top: 56px;
+}
+
+.steps h2 {
+  font-size: 13.5cqi;
+  font-stretch: 85%;
+}
+
+.steps p {
+  max-width: 24em;
+  margin-top: 16px;
+}
+
+.code {
+  width: 100%;
+  max-width: 420px;
+}
+
+.code svg {
+  display: block;
+  width: 100%;
+  /* The quiet zone a scanner needs around the code. */
+  border: clamp(14px, 2vw, 24px) solid #fff;
+  background: #fff;
+}
+
+.code figcaption {
+  margin-top: 12px;
+  font-size: 16px;
+}
+
+.clock {
+  display: none;
+  font-stretch: 100%;
+}
+
+/* Hidden until the script can draw on it, so it's never an empty box. */
+.school {
+  display: none;
+  width: 100%;
+  height: 340px;
+  background: var(--blue);
+}
+
+.story:is([data-live], [data-still]) .school {
+  display: block;
+}
+
+/* Set by the script once it can run the story. */
+.story[data-live] {
+  height: 480vh;
+}
+
+.story[data-live] .stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  overflow: clip;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  padding-bottom: 24px;
+}
+
+.story[data-live] .school {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  background: none;
+  pointer-events: none;
+}
+
+.story[data-live] .words {
+  position: relative;
+}
+
+.story[data-live] :is(.opening, .steps li) {
+  transition:
+    opacity 260ms ease,
+    visibility 260ms;
+}
+
+.story[data-live] .steps {
+  margin: 0;
+}
+
+.story[data-live] .steps li {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.story[data-step="1"] .steps li:nth-child(1),
+.story[data-step="2"] .steps li:nth-child(2),
+.story[data-step="3"] .steps li:nth-child(3) {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.story:is([data-step="1"], [data-step="2"], [data-step="3"]) .opening {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.story[data-step="2"] {
+  --dot: #9db6fb;
+  background-color: var(--powder);
+}
+
+.story[data-step="3"] {
+  --dot: #6385fa;
+  background-color: var(--blue);
+  color: #fff;
+}
+
+.story[data-swimming] .code svg {
+  border-color: transparent;
+  background: transparent;
+}
+
+.story[data-swimming] .code :is(path, figcaption) {
+  visibility: hidden;
+}
+
+/* --- Shared section layout ------------------------------------------------ */
+.responses,
+.rulesBand,
+.membership,
+.closing {
+  padding: clamp(72px, 10vw, 150px) var(--gutter);
+}
+
+.page section > h2 {
+  max-width: 11em;
+  font-size: clamp(2.7rem, 8.2vw, 7.5rem);
+  font-stretch: 75%;
+  text-wrap: balance;
+}
+
+.intro {
+  max-width: 34em;
+  margin-top: 24px !important;
+  font-size: clamp(18px, 1.6vw, 22px);
+}
+
+.fine {
+  margin-top: 28px !important;
+}
+
+/* --- Form responses ------------------------------------------------------- */
+.responses {
+  background: var(--paper);
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 44px;
+  margin-top: clamp(36px, 5vw, 64px);
+}
+.grid {
+  border: 1px solid #c3cae0;
+  background: #fff;
+  color: #2b3150;
+  font:
+    14px/1.3 Arial,
+    Helvetica,
+    sans-serif;
+  box-shadow: 0 18px 40px -24px rgb(11 18 54/0.45);
+}
+.grid figcaption {
+  padding: 14px 16px;
+  font-size: 16px;
+  border-bottom: 1px solid #c3cae0;
+}
+.grid table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.grid :is(td, th) {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #dfe3ef;
+  text-align: left;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.grid th {
+  font-weight: 700;
+}
+.grid tr > td:first-child {
+  width: 36px;
+  padding: 0;
+  text-align: center;
+}
+.grid tr > td:first-child,
+.grid thead tr:first-child td {
+  background: #f1f3f9;
+  color: #5b6284;
+  text-align: center;
+}
+.grid thead tr:first-child td {
+  height: 26px;
+}
+.grid :is(td, th):first-child {
+  border-left: 0;
+}
+.grid :is(td, th):last-child {
+  border-right: 0;
+}
+.grid tr[data-junk="true"] td:not(:first-child) {
+  background: var(--lilac);
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 12px;
+  background: #f1f3f9;
+  font-size: 13px;
+  color: #5b6284;
+  overflow: hidden;
+}
+.tabs span {
+  padding: 11px 14px;
+  white-space: nowrap;
+}
+.tabs span:first-child {
+  background: #fff;
+  color: var(--navy);
+  font-weight: 700;
+}
+.roster h3 {
+  font-size: 18px;
+  font-weight: 600;
+  padding-bottom: 14px;
+}
+.roster li {
+  padding-block: 18px;
+  border-top: 2px solid var(--navy);
+}
+.roster li strong {
+  display: block;
+  font-size: clamp(24px, 2.6vw, 34px);
+  line-height: 1.15;
+}
+.roster > p {
+  padding-top: 18px;
+  border-top: 2px solid var(--navy);
+}
+@media (min-width: 900px) {
+  .compare {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: clamp(48px, 6vw, 100px);
+    align-items: center;
+  }
+}
+@media (max-width: 600px) {
+  .grid {
+    font-size: 13px;
+  }
+  .grid :is(td, th) {
+    padding: 0 6px;
+  }
+  .grid tr > td:first-child {
+    width: 24px;
+  }
+  .grid :is(td, th) {
+    padding: 0 5px;
+  }
+  .pm {
+    display: none;
+  }
+}
+
+/* --- Door rules ----------------------------------------------------------- */
+.rulesBand {
+  background: var(--navy);
+  color: #fff;
+}
+
+.door {
+  display: grid;
+  gap: 40px;
+  margin-top: clamp(36px, 5vw, 72px);
+}
+
+.rules legend {
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+
+.rules label {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-top: 2px solid var(--periwinkle);
+  padding-block: 18px;
+  cursor: pointer;
+}
+
+.rules input {
+  position: relative;
+  flex: none;
+  width: 68px;
+  height: 36px;
+  margin: 0;
+  border: 2px solid var(--periwinkle);
+  border-radius: 18px;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.rules input::before {
+  position: absolute;
+  top: 8px;
+  left: 6px;
+  width: 37px;
+  height: 16px;
+  background: var(--periwinkle);
+  content: "";
+  mask: url("/acm-logo.png") center / contain no-repeat;
+  transition: transform 200ms ease;
+}
+
+.rules input:checked {
+  background: var(--lavender);
+}
+
+.rules input:checked::before {
+  background: var(--navy);
+  transform: translateX(17px) scaleX(-1);
+}
+
+.rules strong,
+.queue strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.25;
+}
+
+.queue {
+  background: #fff;
+  color: var(--navy);
+}
+
+.queue li {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 22px;
+}
+
+.queue li + li {
+  border-top: 2px solid var(--navy);
+}
+
+.queue .fish {
+  width: 56px;
+  color: var(--blue);
+  transform: scaleX(-1);
+  transition:
+    transform 260ms ease,
+    color 260ms ease;
+}
+
+.queue li[data-allowed="false"] .fish {
+  color: #a4abc4;
+  transform: none;
+}
+
+.queue em {
+  grid-column: 2;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.queue li[data-allowed="false"] em {
+  color: #5b6284;
+}
+
+/* --- Membership ----------------------------------------------------------- */
+.tally {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 32px);
+  margin-block: clamp(40px, 6vw, 88px) 24px;
+  color: var(--blue);
+}
+
+.tally .fish {
+  width: 100%;
+  transform: scaleX(-1);
+}
+
+.tally .fish:last-child {
+  color: #cdd6f0;
+}
+
+.facts {
+  display: grid;
+  gap: 24px;
+  max-width: 62em;
+  margin-top: 40px !important;
+}
+
+/* --- Close ---------------------------------------------------------------- */
+.closing {
+  background: radial-gradient(
+      34% 62% at 100% 38%,
+      var(--peach) 0,
+      #b9a0c8 38%,
+      transparent 100%
+    )
+    var(--blue);
+  color: #fff;
+  padding-bottom: 32px;
+}
+
+.closing .button {
+  margin-top: 30px;
+  background: #fff;
+  color: var(--navy);
+}
+
+.closing .button:hover {
+  background: var(--navy);
+  color: #fff;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: clamp(72px, 10vw, 140px);
+  font-size: 16px;
+}
+
+.footer a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (min-width: 900px) {
+  .stage,
+  .story[data-live] .stage {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    column-gap: clamp(40px, 6vw, 110px);
+  }
+
+  .header {
+    grid-column: 1 / -1;
+  }
+
+  .words {
+    align-self: center;
+  }
+
+  .code {
+    max-width: min(100%, 68svh);
+    align-self: center;
+    justify-self: end;
+  }
+
+  .school {
+    grid-column: 1 / -1;
+  }
+
+  .story[data-live] .words {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+  }
+
+  .story[data-live] .steps li {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .story[data-live] .clock {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: clamp(44px, 6vw, 88px);
+  }
+
+  .door {
+    grid-template-columns: 1fr 1.25fr;
+    align-items: center;
+    gap: clamp(48px, 7vw, 120px);
+  }
+
+  .queue li {
+    grid-template-columns: 72px 1fr minmax(0, 13em);
+    padding: 30px;
+  }
+
+  .queue .fish {
+    width: 72px;
+  }
+
+  .queue em {
+    grid-column: 3;
+  }
+
+  .facts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px;
+  }
+}
+
+@media (max-width: 899px) {
+  .story[data-live] .stage {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .story[data-live] .code {
+    justify-self: center;
+    width: min(100%, 34svh);
+  }
+
+  .story[data-swimming] .clock {
+    position: absolute;
+    top: 84px;
+    left: var(--gutter);
+    display: block;
+    font-size: 40px;
+  }
+
+  .story[data-live] .steps li {
+    padding-top: 56px;
+  }
+}
+
+/* The glow moves above the text, where there's room for it on a phone. */
+@media (max-width: 899px) {
+  .closing {
+    padding-top: 190px;
+    background: radial-gradient(
+        90% 34% at 100% 0,
+        var(--peach) 0,
+        #8f8fe0 45%,
+        transparent 75%
+      )
+      var(--blue);
+  }
+}
+
+/* Short phones: the headline, button and code matter more than the captions. */
+@media (max-width: 899px) and (max-height: 740px) {
+  .story[data-live] .code {
+    width: 27svh;
+  }
+
+  .story[data-live] .code figcaption {
+    display: none;
+  }
+
+  .story[data-live] .opening p {
+    margin-block: 14px 16px;
+    font-size: 16px;
+  }
+}
