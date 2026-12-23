@@ -1,8 +1,22 @@
+import type { CSSProperties } from "react";
+import { DM_Sans, Space_Grotesk } from "next/font/google";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 
-import { buttonClass } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+
+import styles from "./landing.module.css";
+
+const display = Space_Grotesk({
+  variable: "--font-landing-display",
+  subsets: ["latin"],
+});
+
+const body = DM_Sans({
+  variable: "--font-landing-body",
+  subsets: ["latin"],
+});
 
 /**
  * Landing (`/`) — a real entry page, not a redirector.
@@ -17,7 +31,10 @@ import { buttonClass } from "@/components/ui/primitives";
  * org was answering a question nobody standing in a hallway actually has, and it
  * put a public roster of clubs on the front door for no one's benefit.
  *
- * Fully static: no data is read, so this is a plain server component.
+ * The look follows ACM's public sites rather than the product console, so its
+ * palette and type live in landing.module.css instead of the global tokens.
+ *
+ * No data is read, so this is a plain server component.
  */
 
 const HOW_IT_WORKS = [
@@ -27,7 +44,7 @@ const HOW_IT_WORKS = [
   },
   {
     title: "You scan the QR on the slide",
-    body: "Guests give an email — no account, no app. Members who are signed in just tap once and they're in.",
+    body: "Guests give an email, with no account and no app. Members who are signed in just tap once and they're in.",
   },
   {
     title: "Attendance counts toward membership",
@@ -57,7 +74,7 @@ const OFFICER_POINTS = [
   },
   {
     title: "Ask anything at the door",
-    body: "Build a form from six question types — short and long text, multiple choice, checkboxes, dropdown, and a 1–5 scale.",
+    body: "Build a form from six question types: short and long text, multiple choice, checkboxes, dropdown, and a 1 to 5 scale.",
   },
   {
     title: "Keep it to the room",
@@ -69,67 +86,157 @@ const OFFICER_POINTS = [
   },
 ];
 
-/** The three states a check-in can be in, drawn as the product draws them. */
-function FlowPreview() {
+/** Sample roster for the preview panel. */
+const SAMPLE_ROSTER = [
+  { name: "Priya Raman", time: "6:04:12 PM" },
+  { name: "Jordan Reyes", time: "6:04:09 PM" },
+  { name: "Alex Ntim", time: "6:04:01 PM" },
+];
+
+type Point = [x: number, y: number];
+
+/**
+ * Lines fish up in three lanes along one stroke of the check mark, heading from
+ * `from` to `to`. Coordinates are in a 100 x 74 box, matching `.school`.
+ */
+function stroke(from: Point, to: Point, perLane: number) {
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const length = Math.hypot(dx, dy);
+  const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+  return [-5, 0, 5].flatMap((across) =>
+    Array.from({ length: perLane }, (_, i) => {
+      const along = (i + 0.5) / perLane;
+      return {
+        x: from[0] + dx * along - (dy / length) * across,
+        y: from[1] + dy * along + (dx / length) * across,
+        turn,
+      };
+    }),
+  );
+}
+
+const SCHOOL = [
+  // The short stroke stops before the corner, which the long one fills.
+  ...stroke([13.4, 35.4], [30.7, 52.7], 3),
+  ...stroke([32.5, 61.5], [84.1, 9.9], 9),
+];
+
+function Fish({ style }: { style?: CSSProperties }) {
+  return <span aria-hidden="true" className={styles.fish} style={style} />;
+}
+
+/** A few loose fish drifting on the hero's current. */
+function Shoal({ className }: { className: string }) {
   return (
-    <div
-      aria-hidden="true"
-      className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 shadow-[var(--shadow-card)]"
-    >
-      <p className="m-0 font-mono text-[10px] font-semibold tracking-[0.08em] text-ink-faint uppercase">
-        General Body #4
-      </p>
-      <p className="m-0 text-xl font-bold tracking-[-0.02em] text-ink">
-        Thu 6:00 PM · CSE E220
-      </p>
-
-      <div className="mt-1 flex flex-wrap gap-1.5">
-        <span className="rounded-sm bg-good-surface px-2 py-1 font-mono text-[10px] font-bold tracking-[0.04em] text-good-ink uppercase">
-          Open
-        </span>
-        <span className="rounded-sm bg-surface-sunken px-2 py-1 font-mono text-[10px] font-bold tracking-[0.04em] text-ink-muted uppercase">
-          Geo
-        </span>
-        <span className="rounded-sm bg-surface-sunken px-2 py-1 font-mono text-[10px] font-bold tracking-[0.04em] text-ink-muted uppercase">
-          Password
-        </span>
-      </div>
-
-      <div className="mt-2 flex flex-col gap-2 border-t border-line-soft pt-4">
-        {[
-          ["Priya Raman", "6:04:12 PM", "member"],
-          ["Jordan Reyes", "6:04:09 PM", "guest"],
-          ["Alex Ntim", "6:04:01 PM", "member"],
-        ].map(([name, time, kind]) => (
-          <div key={name} className="flex items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-ink">{name}</span>
-            <span className="font-mono text-[11px] text-ink-faint">
-              {time} · {kind}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-1 flex items-center justify-between gap-3 border-t border-line-soft pt-4">
-        <span className="text-[13px] text-ink-muted">Checked in tonight</span>
-        <span className="text-[19px] font-bold text-ink tabular-nums">37</span>
-      </div>
+    <div aria-hidden="true" className={cn(styles.shoal, className)}>
+      <Fish style={{ left: 0, top: 0, rotate: "12deg" }} />
+      <Fish style={{ left: 34, top: 12, rotate: "4deg" }} />
+      <Fish style={{ left: 12, top: 30, rotate: "18deg" }} />
+      <Fish style={{ left: 58, top: 34, rotate: "8deg" }} />
     </div>
   );
 }
 
-function PointList({ points }: { points: { title: string; body: string }[] }) {
+/** The blurred ribbon behind the hero. */
+function Current() {
   return (
-    <ul className="m-0 flex list-none flex-col gap-4 p-0">
-      {points.map((point) => (
-        <li key={point.title} className="flex flex-col gap-1">
-          <span className="text-[14px] font-bold text-ink">{point.title}</span>
-          <span className="text-[13px] leading-relaxed text-ink-muted">
-            {point.body}
+    <svg
+      aria-hidden="true"
+      className={styles.current}
+      viewBox="0 0 1440 960"
+      preserveAspectRatio="xMidYMin slice"
+      fill="none"
+    >
+      <defs>
+        <linearGradient
+          id="current-ink"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1="0"
+          x2="1440"
+          y2="0"
+        >
+          <stop stopColor="var(--sky)" />
+          <stop offset="0.4" stopColor="#a9b4fb" />
+          <stop offset="0.72" stopColor="var(--lavender)" />
+          <stop offset="1" stopColor="var(--orchid)" />
+        </linearGradient>
+        <filter
+          id="current-blur"
+          filterUnits="userSpaceOnUse"
+          x="-400"
+          y="-100"
+          width="2240"
+          height="1200"
+        >
+          <feGaussianBlur stdDeviation="38" />
+        </filter>
+      </defs>
+      <path
+        d="M-160 560C80 300 330 330 540 560S900 800 1120 620S1420 420 1620 400"
+        stroke="url(#current-ink)"
+        strokeWidth="250"
+        filter="url(#current-blur)"
+      />
+    </svg>
+  );
+}
+
+/**
+ * The product in one picture: every check-in is a fish, and the school settles
+ * into the check mark from the app icon as the panel scrolls into view.
+ */
+function Room() {
+  return (
+    <div className={styles.room}>
+      <h2 className={styles.roomCopy}>Watch the room fill up.</h2>
+
+      <div aria-hidden="true" className={styles.school}>
+        {SCHOOL.map((fish, i) => (
+          <span
+            key={i}
+            className={styles.swimmer}
+            style={
+              {
+                left: `${fish.x.toFixed(2)}%`,
+                top: `${((fish.y / 74) * 100).toFixed(2)}%`,
+                "--turn": `${fish.turn.toFixed(1)}deg`,
+                // Scattered but fixed, so every render matches.
+                "--from-x": `${((i * 47) % 260) - 170}px`,
+                "--from-y": `${((i * 83) % 240) - 90}px`,
+                "--from-turn": `${((i * 31) % 90) - 45}deg`,
+              } as CSSProperties
+            }
+          >
+            <Fish />
           </span>
-        </li>
-      ))}
-    </ul>
+        ))}
+      </div>
+
+      <div className={styles.roster}>
+        <div className={styles.rosterHead}>
+          <span className={styles.rosterTitle}>General Body #4</span>
+          <span className={styles.rosterMeta}>Example meeting</span>
+        </div>
+        <p className={styles.rosterMeta}>Thu 6:00 PM, CSE E220</p>
+        <ul>
+          {SAMPLE_ROSTER.map((person) => (
+            <li key={person.name}>
+              <Fish />
+              <span>{person.name}</span>
+              <span className={cn(styles.rosterMeta, "tabular-nums")}>
+                {person.time}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.rosterTotal}>
+          <span>Checked in tonight</span>
+          <strong>{SCHOOL.length}</strong>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -138,129 +245,130 @@ export default async function Home() {
   if (userId) redirect("/dashboard");
 
   return (
-    <div className="flex min-h-dvh flex-col text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/85 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
-          <span className="text-[15px] font-bold tracking-[-0.02em]">
-            Check-In
-          </span>
-          <nav className="flex items-center gap-2" aria-label="Account">
-            <Link href="/sign-in" className={buttonClass("ghost", "sm")}>
-              Sign in
-            </Link>
-            <Link href="/sign-up" className={buttonClass("primary", "sm")}>
-              Create an account
-            </Link>
-          </nav>
-        </div>
+    <div
+      className={cn(styles.page, display.variable, body.variable)}
+      style={{ "--fish": "url(/acm-logo.png)" } as CSSProperties}
+    >
+      <header className={cn(styles.wrap, styles.header)}>
+        <span className={styles.brand}>
+          <Fish />
+          ACM Check-In
+        </span>
+        <nav className={styles.nav} aria-label="Account">
+          <Link href="/sign-in" className={styles.navLink}>
+            Sign in
+          </Link>
+          <Link
+            href="/sign-up"
+            className={cn(
+              styles.button,
+              styles.small,
+              styles.light,
+              styles.navButton,
+            )}
+          >
+            Sign up
+          </Link>
+        </nav>
       </header>
 
-      <main className="flex-1">
-        {/* Hero. The preview sits beside the pitch so the first screen shows
-            the actual product rather than describing it. */}
-        <section className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-4 pt-12 pb-14 sm:px-6 sm:pt-16 lg:flex-row lg:items-center lg:gap-16">
-          <div className="flex min-w-0 flex-1 flex-col gap-5">
-            <p className="m-0 font-mono text-[10.5px] font-semibold tracking-[0.08em] text-ink-faint uppercase">
-              Attendance for student orgs
-            </p>
-            <h1 className="m-0 text-[40px] leading-[1.03] font-bold tracking-[-0.03em] text-balance sm:text-[52px]">
-              Fifteen seconds at the door.
-            </h1>
-            <p className="m-0 max-w-lg text-[15px] leading-relaxed text-ink-muted text-pretty">
-              Guests check in with an email and no account. Officers get the
-              roster, the answers and the CSV before the meeting ends.
-            </p>
+      <main>
+        <div className={styles.hero}>
+          <Current />
+          <Shoal className={styles.shoalA} />
+          <Shoal className={styles.shoalB} />
+          <Shoal className={styles.shoalC} />
 
-            <div className="mt-1 flex flex-wrap items-center gap-2.5">
-              <Link href="/sign-up" className={buttonClass("primary", "md")}>
-                Create an account
-              </Link>
-              <Link href="/sign-in" className={buttonClass("secondary", "md")}>
-                Sign in
-              </Link>
-            </div>
+          <div className={styles.wrap}>
+            <section className={styles.pitch}>
+              <h1>Fifteen seconds at the door.</h1>
+              <p className={styles.lede}>
+                Guests check in with an email and no account. Officers get the
+                roster, the answers and the CSV before the meeting ends.
+              </p>
+              <div className={styles.actions}>
+                <Link
+                  href="/sign-up"
+                  className={cn(styles.button, styles.dark)}
+                >
+                  Create an account
+                </Link>
+                <Link
+                  href="/sign-in"
+                  className={cn(styles.button, styles.light)}
+                >
+                  Sign in
+                </Link>
+              </div>
+              <p className={styles.aside}>
+                At a meeting right now? Just scan the QR on the slide.
+              </p>
+            </section>
 
-            <p className="m-0 text-[12.5px] leading-relaxed text-ink-faint">
-              Checking in at a meeting? Scan the QR on the slide — you don&apos;t
-              need an account for that.
-            </p>
+            <Room />
           </div>
+        </div>
 
-          <div className="w-full lg:max-w-sm">
-            <FlowPreview />
-          </div>
-        </section>
-
-        {/* How it works */}
-        <section className="border-t border-line bg-surface">
-          <div className="mx-auto w-full max-w-5xl px-4 py-14 sm:px-6">
-            <h2 className="m-0 text-[26px] font-bold tracking-[-0.02em] text-ink">
-              How it works
-            </h2>
-            <ol className="m-0 mt-8 grid list-none gap-8 p-0 sm:grid-cols-3 sm:gap-6">
-              {HOW_IT_WORKS.map((step, i) => (
-                <li key={step.title} className="flex flex-col gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="font-mono text-[10.5px] font-semibold text-accent"
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="text-[15px] font-bold text-ink">
-                    {step.title}
-                  </span>
-                  <span className="text-[13px] leading-relaxed text-ink-muted">
-                    {step.body}
-                  </span>
+        <section className={styles.steps}>
+          <div className={styles.wrap}>
+            <h2>How it works</h2>
+            <svg
+              aria-hidden="true"
+              className={styles.wave}
+              viewBox="0 0 1200 30"
+              preserveAspectRatio="none"
+              fill="none"
+            >
+              <path
+                d={`M0 15${"q16.67 -12 33.33 0t33.33 0".repeat(18)}`}
+                stroke="currentColor"
+                strokeOpacity="0.45"
+                strokeWidth="1.5"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <ol>
+              {HOW_IT_WORKS.map((step) => (
+                <li key={step.title}>
+                  <Fish />
+                  <h3>{step.title}</h3>
+                  <p>{step.body}</p>
                 </li>
               ))}
             </ol>
           </div>
         </section>
 
-        {/* The two audiences. Split because they want opposite things: an
-            attendee wants to be done, an officer wants the data. */}
-        <section className="mx-auto grid w-full max-w-5xl gap-12 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:gap-16">
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <p className="m-0 font-mono text-[10px] font-semibold tracking-[0.08em] text-ink-faint uppercase">
-                For attendees
-              </p>
-              <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em] text-ink">
-                Check in and get on with the meeting
-              </h2>
-            </div>
-            <PointList points={ATTENDEE_POINTS} />
-          </div>
-
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <p className="m-0 font-mono text-[10px] font-semibold tracking-[0.08em] text-accent uppercase">
-                For officers
-              </p>
-              <h2 className="m-0 text-[22px] font-bold tracking-[-0.02em] text-ink">
-                Run the room, keep the record
-              </h2>
-            </div>
-            <PointList points={OFFICER_POINTS} />
-          </div>
+        <section className={cn(styles.wrap, styles.attendees)}>
+          <h2>Check in and get on with the meeting</h2>
+          <ul className={styles.rows}>
+            {ATTENDEE_POINTS.map((point) => (
+              <li key={point.title}>
+                <h3>{point.title}</h3>
+                <p>{point.body}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
-        {/* Closing CTA. The one inverted band on the page. */}
-        <section className="border-t border-line bg-surface">
-          <div className="mx-auto w-full max-w-5xl px-4 py-14 sm:px-6">
-            <div className="flex flex-col items-start gap-5 rounded-panel bg-accent-deep p-8 text-white sm:p-10">
-              <h2 className="m-0 max-w-xl text-[28px] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
-                Run a club? Get your first meeting counting tonight.
-              </h2>
-              <p className="m-0 max-w-lg text-[15px] leading-relaxed text-white/78 text-pretty">
+        <section className={styles.wrap}>
+          <div className={styles.officers}>
+            <h2>Officers run the room and keep the record</h2>
+            <ul>
+              {OFFICER_POINTS.map((point) => (
+                <li key={point.title}>
+                  <h3>{point.title}</h3>
+                  <p>{point.body}</p>
+                </li>
+              ))}
+            </ul>
+            <div className={styles.start}>
+              <p>
+                <strong>Run a club?</strong>
                 Create an account, and an admin will set your org up with your
                 own check-in link, branding and officer roles.
               </p>
-              <Link
-                href="/sign-up"
-                className="rounded-control bg-white px-5 py-3 text-sm font-semibold text-accent-deep transition-colors hover:bg-white/90"
-              >
+              <Link href="/sign-up" className={cn(styles.button, styles.light)}>
                 Create an account
               </Link>
             </div>
@@ -268,18 +376,12 @@ export default async function Home() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-[12px] text-ink-faint sm:px-6">
-          <span>Built by the ACM at UF design team</span>
-          <span className="flex items-center gap-4">
-            <Link href="/sign-in" className="hover:text-ink-muted">
-              Sign in
-            </Link>
-            <Link href="/sign-up" className="hover:text-ink-muted">
-              Create an account
-            </Link>
-          </span>
-        </div>
+      <footer className={cn(styles.wrap, styles.footer)}>
+        <span>Built by the ACM at UF design team</span>
+        <nav aria-label="Footer">
+          <Link href="/sign-in">Sign in</Link>
+          <Link href="/sign-up">Create an account</Link>
+        </nav>
       </footer>
     </div>
   );
