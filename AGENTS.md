@@ -135,7 +135,8 @@ npm run gen:types           # regenerate database.types.ts from the local DB
   `supabase/functions/_shared/` (form schema, meeting time, membership, email
   matching, HTTP helpers), and `lib/` re-exports it. Edge functions import it
   with the `.ts` extension (`../_shared/branding.ts`); mobile imports it as
-  `@shared/*`. `member-check-in` still imports `lib/geo.ts` directly.
+  `@shared/*`. Edge functions never import from `lib/`: its re-exports have no
+  `.ts` extension, so the deploy bundler can't resolve them.
   `create-org` keeps its own copy of `DEFAULT_BRANDING`, so change it alongside
   `lib/branding.ts`.
 
@@ -161,8 +162,8 @@ and runs the pgTAP tests on PRs that touch `supabase/`. Full workflow:
   checks the theme tokens against it), `lib/checkin-link.ts` (the QR parser
   round-trips it), `supabase/functions/_shared/` (mobile imports shared
   semester rules and the check-in form validates against these), and
-  `supabase/functions/member-check-in/contract.ts` plus the types it uses from
-  `lib/geo.ts` (the check-in screen is typed against them), and
+  `supabase/functions/member-check-in/contract.ts` (the check-in screen is
+  typed against it and the `_shared/` types it uses), and
   `scripts/mobile-demo.mjs`. When you change a web color token, update
   `mobile/src/theme/tokens.ts` too.
 - Mobile CI also bundles the app for iOS and Android (`expo export`) and runs
